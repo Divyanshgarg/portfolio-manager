@@ -1,8 +1,0 @@
-pyproject.toml
-backend/src/ledger/__init__.py
-backend/src/ledger/config.py
-backend/src/ledger.egg-info/PKG-INFO
-backend/src/ledger.egg-info/SOURCES.txt
-backend/src/ledger.egg-info/dependency_links.txt
-backend/src/ledger.egg-info/requires.txt
-backend/src/ledger.egg-info/top_level.txt
