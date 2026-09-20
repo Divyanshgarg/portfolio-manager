@@ -111,6 +111,47 @@ def test_inputs_are_not_mutated():
     assert lots[0].quantity == quantity("100")
 
 
+def test_every_consumption_reports_gain_consistent_with_its_own_proceeds():
+    """Guards the residual-absorbing lot specifically.
+
+    The final consumption has its proceeds adjusted to absorb the rounding
+    residual. If realized_gain were computed before that adjustment and left
+    stale, only the last element would be wrong -- by a paisa, on a real tax
+    return. Mutation testing confirmed the suite could not detect this.
+    """
+    lots = [
+        lot("A", date(2021, 1, 1), "1", "100"),
+        lot("B", date(2022, 1, 1), "1", "100"),
+        lot("C", date(2023, 1, 1), "1", "100"),
+    ]
+    r = match_fifo(lots, quantity("3"), money("100"), date(2026, 1, 1), fees=money("1"))
+
+    for c in r.consumptions:
+        assert c.realized_gain == money(c.proceeds - c.cost_basis), f"lot {c.lot_id}"
+
+    last = r.consumptions[-1]
+    assert last.realized_gain == money(last.proceeds - last.cost_basis)
+
+
+def test_same_date_lots_consume_by_lot_id_whatever_the_input_order():
+    """The (acquired_on, lot_id) sort makes same-day lots deterministic.
+
+    Without the lot_id tiebreak, consumption order follows input order, so the
+    same portfolio could report different cost bases on different runs.
+    Mutation testing confirmed the suite could not detect this.
+    """
+    day = date(2022, 5, 10)
+    a = lot("A1", day, "10", "100")
+    b = lot("B2", day, "10", "200")
+    c = lot("C3", day, "10", "300")
+
+    for ordering in ([a, b, c], [c, b, a], [b, a, c], [c, a, b]):
+        r = match_fifo(ordering, quantity("15"), money("500"), date(2026, 1, 1))
+        assert [x.lot_id for x in r.consumptions] == ["A1", "B2"]
+        assert r.consumptions[0].quantity == quantity("10")
+        assert r.consumptions[1].quantity == quantity("5")
+
+
 def test_total_cost_is_conserved_across_a_partial_sale():
     lots = [lot("L1", date(2021, 3, 12), "100", "1000")]
     r = match_fifo(lots, quantity("40"), money("1500"), date(2026, 3, 12))
