@@ -1187,7 +1187,7 @@ def apply_bonus(
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/domain/test_corporate_actions.py -v`
-Expected: all 17 tests PASS
+Expected: all 18 tests PASS
 
 - [ ] **Step 5: Commit**
 
@@ -1540,7 +1540,30 @@ def replay(
         key = (e.account_id, e.instrument_id)
         lots = books.setdefault(key, [])
 
-        if e.txn_type in QUANTITY_INCREASING:
+        # SPLIT and BONUS are matched FIRST, before the membership tests.
+        # BONUS is a member of QUANTITY_INCREASING, so testing that set first
+        # intercepts every bonus event -- and since a bonus event carries
+        # quantity 0 (the entitlement is derived from the holding, not carried
+        # on the event), the `quantity <= ZERO` guard below then discards it
+        # silently. The bonus shares would simply never appear.
+        if e.txn_type is TxnType.SPLIT:
+            books[key] = list(apply_split(lots, e.ratio_from, e.ratio_to))
+            # A split rescales lots in place, so the recorded originals are now
+            # stale. Lots already closed keep their pre-split figures, which is
+            # correct — they were sold before the split happened.
+            for lot in books[key]:
+                opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
+
+        elif e.txn_type is TxnType.BONUS:
+            books[key] = list(
+                apply_bonus(
+                    lots, e.ratio_from, e.ratio_to, e.trade_date, new_lot_id=e.txn_id
+                )
+            )
+            for lot in books[key]:
+                opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
+
+        elif e.txn_type in QUANTITY_INCREASING:
             if e.quantity <= ZERO:
                 continue
             # Total cost is exact: no division, so nothing to round away.
@@ -1562,23 +1585,6 @@ def replay(
             )
             consumptions.extend(result.consumptions)
             books[key] = list(result.remaining_lots)
-
-        elif e.txn_type is TxnType.SPLIT:
-            books[key] = list(apply_split(lots, e.ratio_from, e.ratio_to))
-            # A split rescales lots in place, so the recorded originals are now
-            # stale. Lots already closed keep their pre-split figures, which is
-            # correct — they were sold before the split happened.
-            for lot in books[key]:
-                opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
-
-        elif e.txn_type is TxnType.BONUS:
-            books[key] = list(
-                apply_bonus(
-                    lots, e.ratio_from, e.ratio_to, e.trade_date, new_lot_id=e.txn_id
-                )
-            )
-            for lot in books[key]:
-                opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
 
         # Remaining types are cash-flow or valuation events and move no quantity.
 
@@ -1624,7 +1630,7 @@ def replay(
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/domain/test_replay.py -v`
-Expected: all 17 tests PASS
+Expected: all 18 tests PASS
 
 - [ ] **Step 5: Run the whole domain suite to confirm nothing regressed**
 
