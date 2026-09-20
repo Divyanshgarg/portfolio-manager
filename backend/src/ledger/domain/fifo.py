@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
-from ledger.domain.money import ZERO, money, quantity
+from ledger.domain.money import ZERO, money, price, quantity
 
 
 class InsufficientQuantity(Exception):
@@ -21,10 +21,26 @@ class InsufficientQuantity(Exception):
 
 @dataclass(frozen=True, slots=True)
 class LotOpen:
+    """A lot stores its TOTAL cost, never its cost per unit.
+
+    Cost per unit cannot be the stored value. Quantizing it to 2dp loses money
+    on any split whose ratio does not divide evenly, and the loss compounds:
+    three successive splits (1:3, 1:7, 1:11) of a 100-unit lot at Rs 10/unit
+    drift by Rs 76 -- 7.6% of the lot. Total cost is invariant under a split by
+    definition, so storing it makes the whole class of error unrepresentable.
+    """
+
     lot_id: str
     acquired_on: date
     quantity: Decimal
-    cost_per_unit: Decimal
+    total_cost: Decimal
+
+    @property
+    def cost_per_unit(self) -> Decimal:
+        """Derived, for display and reporting only. Never the source of truth."""
+        if self.quantity == ZERO:
+            return ZERO
+        return price(self.total_cost / self.quantity)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +102,13 @@ def match_fifo(
         outstanding = quantity(outstanding - take)
 
         share = money(net_proceeds * take / sell_quantity)
-        cost_basis = money(take * lot.cost_per_unit)
+        # Allocate cost from the lot's total, then subtract exactly what was
+        # taken. Consumed + remaining therefore always equals the original
+        # total cost, with no per-unit rounding to leak a paisa.
+        cost_basis = (
+            lot.total_cost if take == lot.quantity
+            else money(lot.total_cost * take / lot.quantity)
+        )
 
         consumptions.append(
             Consumption(
@@ -104,7 +126,13 @@ def match_fifo(
 
         left = quantity(lot.quantity - take)
         if left > ZERO:
-            remaining.append(replace(lot, quantity=left))
+            remaining.append(
+                replace(
+                    lot,
+                    quantity=left,
+                    total_cost=money(lot.total_cost - cost_basis),
+                )
+            )
 
     residual = money(net_proceeds - allocated)
     if residual != ZERO:

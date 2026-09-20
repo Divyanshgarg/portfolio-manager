@@ -34,12 +34,11 @@ def apply_split(
     _check_ratio(ratio_from, ratio_to)
     factor = Decimal(ratio_to) / Decimal(ratio_from)
 
+    # Only the quantity changes. A split does not alter what was paid, so
+    # total_cost is carried through untouched and cost conservation is exact
+    # for every ratio -- including ones that do not divide evenly.
     return tuple(
-        replace(
-            lot,
-            quantity=quantity(lot.quantity * factor),
-            cost_per_unit=money(lot.cost_per_unit / factor),
-        )
+        replace(lot, quantity=quantity(lot.quantity * factor))
         for lot in lots
     )
 
@@ -68,6 +67,6 @@ def apply_bonus(
             lot_id=new_lot_id,
             acquired_on=ex_date,
             quantity=bonus_quantity,
-            cost_per_unit=ZERO,
+            total_cost=ZERO,
         ),
     )

@@ -8,15 +8,20 @@ from ledger.domain.fifo import (
     LotOpen,
     match_fifo,
 )
-from ledger.domain.money import ZERO, money, quantity
+from ledger.domain.money import ZERO, money, price, quantity
 
 
 def lot(lot_id, acquired, qty, cost):
+    """Build a lot from a per-unit cost, which is how trades are quoted.
+
+    The lot stores the resulting TOTAL, since that is the invariant a split
+    must preserve.
+    """
     return LotOpen(
         lot_id=lot_id,
         acquired_on=acquired,
         quantity=quantity(qty),
-        cost_per_unit=money(cost),
+        total_cost=money(Decimal(str(qty)) * Decimal(str(cost))),
     )
 
 
@@ -43,7 +48,8 @@ def test_partial_consumption_leaves_a_shortened_lot():
     assert len(r.remaining_lots) == 1
     assert r.remaining_lots[0].lot_id == "L1"
     assert r.remaining_lots[0].quantity == quantity("60")
-    assert r.remaining_lots[0].cost_per_unit == money("1000")
+    assert r.remaining_lots[0].total_cost == money("60000")
+    assert r.remaining_lots[0].cost_per_unit == price("1000")
 
 
 def test_consumes_oldest_first_across_lots():
@@ -157,7 +163,7 @@ def test_total_cost_is_conserved_across_a_partial_sale():
     r = match_fifo(lots, quantity("40"), money("1500"), date(2026, 3, 12))
 
     consumed = sum((c.cost_basis for c in r.consumptions), ZERO)
-    left = sum((x.quantity * x.cost_per_unit for x in r.remaining_lots), ZERO)
+    left = sum((x.total_cost for x in r.remaining_lots), ZERO)
     assert consumed + left == money("100000")
 
 
