@@ -102,6 +102,11 @@ def test_reversing_a_transaction_restores_the_prior_state_exactly():
     ])
 
     assert before.positions == after.positions
+    # Defense in depth beyond the brief's own assertion: positions alone would
+    # not catch a reversed pair leaking into the lot registry or consumptions
+    # list while quantities still happened to net out correctly.
+    assert before.lots == after.lots
+    assert before.consumptions == after.consumptions
 
 
 def test_positions_are_separated_by_account_and_instrument():
@@ -206,3 +211,148 @@ def test_partially_consumed_lot_reports_original_and_remaining():
 
     assert r.lots[0].original_quantity == quantity("240")
     assert r.lots[0].remaining_quantity == quantity("140")
+
+
+# --- Hardening tests -------------------------------------------------------
+#
+# The tests below close gaps the brief's own suite left open: each targets an
+# invariant the brief states explicitly, in a way the existing tests do not
+# actually discriminate against a broken implementation. See task-5-report.md
+# for the mutation experiments run against several of these.
+
+
+def test_same_day_buy_and_sell_apply_in_txn_id_order_not_input_order():
+    """The (trade_date, txn_id) sort must drive event application order.
+
+    Both events fall on the same day, fed in reverse of their txn_id order.
+    A correct replay still applies T1 (buy) before T2 (sell) because of the
+    txn_id tiebreak. Drop that tiebreak and a stable sort keeps the given
+    input order, so the sell would be applied first against zero held
+    quantity and raise InsufficientQuantity instead of succeeding.
+    """
+    r = replay([
+        ev("T2", TxnType.SELL, date(2024, 1, 1), "40", "1200"),
+        ev("T1", TxnType.BUY, date(2024, 1, 1), "100", "1000"),
+    ])
+
+    assert r.positions[0].quantity == quantity("60")
+
+
+def test_as_of_is_inclusive_of_that_exact_date():
+    r = replay(
+        [ev("T1", TxnType.BUY, date(2021, 3, 12), "100", "1000")],
+        as_of=date(2021, 3, 12),
+    )
+
+    assert r.positions[0].quantity == quantity("100")
+
+
+def test_a_sell_cannot_consume_quantity_from_a_later_buy():
+    """Replay must enforce point-in-time state, not lifetime totals.
+
+    200 units are bought across the ledger's lifetime, but only 100 are held
+    on the sell's date -- the other 100 arrive later. An implementation that
+    checked availability against the ledger's full-lifetime total instead of
+    processing strictly in (trade_date, txn_id) order would wrongly let this
+    sell through.
+    """
+    from ledger.domain.fifo import InsufficientQuantity
+
+    with pytest.raises(InsufficientQuantity):
+        replay([
+            ev("T1", TxnType.BUY, date(2021, 3, 12), "100", "1000"),
+            ev("T2", TxnType.SELL, date(2021, 6, 1), "150", "1500"),
+            ev("T3", TxnType.BUY, date(2022, 1, 1), "100", "1000"),
+        ])
+
+
+@pytest.mark.parametrize("txn_type", [
+    TxnType.DIVIDEND,
+    TxnType.INTEREST,
+    TxnType.FEE,
+    TxnType.TAX,
+    TxnType.CONTRIBUTION,
+    TxnType.WITHDRAWAL,
+    TxnType.REVALUATION,
+])
+def test_cash_flow_types_never_change_quantity_or_cost_basis(txn_type):
+    # Nonzero qty/price/fees "noise" on the cash-flow event: if it were ever
+    # routed into a quantity-moving branch this would show up immediately.
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 3, 12), "100", "1000"),
+        ev("T2", txn_type, date(2022, 6, 1), "999", "42", fees="17"),
+    ])
+
+    assert r.positions[0].quantity == quantity("100")
+    assert r.positions[0].cost_basis == money("100000.00")
+
+
+def test_a_lot_closed_before_a_split_keeps_its_pre_split_quantity():
+    """Closed lots must not be rescaled by a split that happens after they
+    were fully sold -- they keep the figures true at the time they closed."""
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "100", "1000"),
+        ev("T2", TxnType.SELL, date(2021, 6, 1), "100", "1200"),
+        ev("T3", TxnType.BUY, date(2022, 1, 1), "50", "1000"),
+        ev("T4", TxnType.SPLIT, date(2024, 1, 1), ratio_from=1, ratio_to=5),
+    ])
+
+    closed = next(lot for lot in r.lots if lot.lot_id == "T1")
+    assert closed.original_quantity == quantity("100")
+    assert closed.remaining_quantity == ZERO
+    assert closed.total_cost == money("100000.00")
+
+
+def test_a_lot_still_open_at_a_split_is_rescaled_in_the_lot_record():
+    """The companion case to the test above, from the same ledger: a lot
+    still open when the split happens must be rescaled in `lots` too, not
+    only in `positions`. `positions` is derived straight from live book
+    state either way, so it cannot tell a correct refresh of the lot
+    registry apart from one that was skipped -- only `lots` can.
+    """
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "100", "1000"),
+        ev("T2", TxnType.SELL, date(2021, 6, 1), "100", "1200"),
+        ev("T3", TxnType.BUY, date(2022, 1, 1), "50", "1000"),
+        ev("T4", TxnType.SPLIT, date(2024, 1, 1), ratio_from=1, ratio_to=5),
+    ])
+
+    reopened = next(lot for lot in r.lots if lot.lot_id == "T3")
+    assert reopened.original_quantity == quantity("250")
+    assert reopened.remaining_quantity == quantity("250")
+    assert reopened.total_cost == money("50000.00")
+
+
+def test_bonus_adds_a_new_lot_record_with_zero_cost():
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 3, 12), "100", "1000"),
+        ev("T2", TxnType.BONUS, date(2024, 1, 1), ratio_from=1, ratio_to=1),
+    ])
+
+    lot_ids = {lot.lot_id for lot in r.lots}
+    assert lot_ids == {"T1", "T2"}
+    bonus_lot = next(lot for lot in r.lots if lot.lot_id == "T2")
+    assert bonus_lot.total_cost == ZERO
+    assert bonus_lot.original_quantity == quantity("100")
+    assert bonus_lot.remaining_quantity == quantity("100")
+
+
+from hypothesis import given, settings as hyp_settings
+from hypothesis import strategies as st
+
+
+@hyp_settings(max_examples=200)
+@given(
+    qty=st.integers(min_value=1, max_value=100_000),
+    px=st.integers(min_value=1, max_value=100_000),
+    fee=st.integers(min_value=0, max_value=10_000),
+)
+def test_a_buys_lot_cost_exactly_matches_quantity_times_price_plus_fees(qty, px, fee):
+    """Generalizes the two hardcoded exactness examples across the input
+    space. No per-unit division ever happens when a lot is opened, so this
+    must hold exactly -- never off by a paisa -- for any quantity/price/fee
+    combination, not just the two the brief spells out by hand.
+    """
+    r = replay([ev("T1", TxnType.BUY, date(2021, 1, 1), str(qty), str(px), fees=str(fee))])
+
+    assert r.lots[0].total_cost == money(qty * px + fee)
