@@ -230,9 +230,14 @@ computation can be explained and reproduced.
 
 ### Rules to seed
 
-Seeded from the rules below, which reflect the position as of the author's
-knowledge. **These must be verified against current law before the tax module is
-relied upon**, and that verification is an explicit task in Phase 4.
+Seeded from the rules below, which reflect the position as at **May 2026**.
+This basis was chosen by the user. The rows are seeded with
+`effective_from` dates and an open-ended `effective_to`, so a later rule change
+is added as a new effective-dated row rather than an edit to these — historical
+gains continue to compute under the rules in force at the time of each sale.
+
+The Tax screen shows the active rule-set version and the date its basis was
+captured, so a stale basis is visible rather than silent.
 
 | Category | Short-term | Long-term | Notes |
 |---|---|---|---|
@@ -436,8 +441,25 @@ data, rather than as a separate final phase.
 | Backup that cannot be restored | Restore drill in CI; plain-CSV export independent of the database |
 | Corporate actions missed, skewing cost basis | Reconciliation surfaces quantity mismatches; corporate action history visible per instrument |
 
-## 15. Open item
+## 15. Tax rate maintenance
 
-The tax module's seeded rates must be checked against current Indian tax law
-before any figure it produces is used. This is scheduled as the first task of
-Phase 4 and is called out on the Tax screen until confirmed.
+The seeded rate set is `IN-CG.2026-05`, the position as at May 2026, chosen as
+the basis by the user. It is not an open question for implementation.
+
+Keeping it current is an ongoing data task, not a code change:
+
+- Adding a rule change means inserting a new `TaxRule` row with the new
+  `effective_from` and closing the prior row's `effective_to` the day before.
+  Nothing in the engine is edited, and no historical figure moves.
+- `scripts/seed_tax_rules.py` holds the seed set, one row per
+  (asset category, effective period), with the source and capture date in a
+  `notes` column on every row.
+- The Tax screen displays the active rule-set id and its capture date, so a
+  basis that has fallen behind a budget is visible on the screen rather than
+  silently assumed.
+- Boundary tests pin the behaviour: a sale on the day a rule takes effect, and
+  a holding period landing exactly on a threshold, must both resolve to the
+  intended rule version.
+
+Figures remain labelled as computed for planning. The system does not file
+returns.
