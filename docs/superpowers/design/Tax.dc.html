@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Capital gains</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#F6F4EF;font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#8A6520;text-decoration:none}
+a:hover{color:#5E4415}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.navlink{display:flex;align-items:center;height:44px;padding:0 14px;border-radius:8px;font-size:14px;color:#625E56}
+.navlink:hover{background:#EFEBE2;color:#1C1B18}
+.navlink[aria-current="page"]{background:#1C1B18;color:#F6F4EF}
+.navlink[aria-current="page"]:hover{background:#1C1B18;color:#F6F4EF}
+.tth{font-size:10px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:#7C776D;padding:0 12px 9px;text-align:right;border-bottom:1px solid #E4E0D7}
+.tcell{padding:11px 12px;font-size:13px;text-align:right;border-bottom:1px solid #F0ECE3}
+.chip{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.04em;padding:2px 7px;border-radius:4px}
+</style>
+</helmet>
+
+<div style="width: 1440px; height: 1020px; box-sizing: border-box; background: #F6F4EF; color: #1C1B18; display: flex; flex-direction: column;">
+
+  <header style="height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 0 32px; background: #FFFFFF; border-bottom: 1px solid #E4E0D7; display: flex; align-items: center; gap: 28px;">
+    <div style="display: flex; align-items: baseline; gap: 9px;">
+      <span style="font-family: 'Instrument Serif', Georgia, serif; font-size: 25px; letter-spacing: -0.01em;">Ledger</span>
+      <span style="font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #9A948A;">Portfolio</span>
+    </div>
+    <nav style="display: flex; gap: 2px; flex-grow: 1;">
+      <a class="navlink" href="Main.dc.html">Dashboard</a>
+      <a class="navlink" href="Holdings.dc.html">Holdings</a>
+      <a class="navlink" href="#transactions">Transactions</a>
+      <a class="navlink" href="Analytics.dc.html">Analytics</a>
+      <a class="navlink" href="Tax.dc.html" aria-current="page">Tax</a>
+      <a class="navlink" href="#allocation">Allocation</a>
+      <a class="navlink" href="#income">Income</a>
+    </nav>
+  </header>
+
+  <div style="flex-grow: 1; box-sizing: border-box; padding: 22px 32px 26px; display: flex; flex-direction: column; gap: 15px; min-height: 0;">
+
+    <!-- Verification banner: the spec's open item, surfaced in the UI -->
+    <div style="display: flex; align-items: center; gap: 12px; padding: 11px 16px; background: #FBF3E8; border: 1px solid #EBD9BC; border-radius: 9px; flex-shrink: 0;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A6520" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+      <span style="font-size: 13px; color: #6B5218; flex-grow: 1;">Rule set <strong style="font-weight: 600;">FY2026-27.r1</strong> has not been confirmed against current law. These are computed figures for your own planning, not a filing.</span>
+      <a href="#taxrules" style="font-size: 12px; font-weight: 600;">Review rule set</a>
+    </div>
+
+    <div style="display: flex; align-items: flex-end; gap: 20px; flex-shrink: 0;">
+      <div style="flex-grow: 1;">
+        <h1 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 30px; font-weight: 400;">Capital gains</h1>
+        <p style="margin: 5px 0 0; font-size: 13px; color: #625E56;">FIFO lot matching · each sale below shows the lots it consumed</p>
+      </div>
+      <label for="fy" style="font-size: 12px; color: #625E56;">Financial year</label>
+      <select id="fy" style="height: 38px; box-sizing: border-box; padding: 0 11px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 8px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; color: #1C1B18;">
+        <option>FY 2026–27 (to date)</option>
+        <option>FY 2025–26</option>
+        <option>FY 2024–25</option>
+      </select>
+      <button type="button" style="display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 8px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; font-weight: 500; color: #1C1B18; cursor: pointer;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        Export statement
+      </button>
+    </div>
+
+    <!-- Summary -->
+    <div style="display: flex; gap: 14px; flex-shrink: 0;">
+      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="4">
+        <div style="flex-grow: 1; box-sizing: border-box; padding: 15px 19px; background: {{t.bg}}; border: 1px solid {{t.border}}; border-radius: 11px;">
+          <div style="font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: {{t.labelColor}};">{{t.label}}</div>
+          <div class="num" style="font-size: 24px; font-weight: 500; margin-top: 6px; color: {{t.color}};">{{t.value}}</div>
+          <div style="font-size: 11px; color: {{t.noteColor}}; margin-top: 5px;">{{t.note}}</div>
+        </div>
+      </sc-for>
+    </div>
+
+    <!-- Realised gains table -->
+    <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 18px 22px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px; display: flex; flex-direction: column;">
+      <div style="display: flex; align-items: baseline; gap: 10px; flex-shrink: 0;">
+        <h2 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 19px; font-weight: 400;">Realised gains</h2>
+        <span style="font-size: 11px; color: #7C776D;">6 disposals · 1 Apr 2026 to date</span>
+      </div>
+      <table style="width: 100%; border-collapse: collapse; margin-top: 10px; table-layout: fixed;">
+        <thead>
+          <tr>
+            <th class="tth" style="text-align: left; width: 218px;">Instrument</th>
+            <th class="tth" style="width: 104px;">Sold on</th>
+            <th class="tth" style="width: 74px;">Qty</th>
+            <th class="tth" style="width: 120px;">Proceeds</th>
+            <th class="tth" style="width: 120px;">Cost basis</th>
+            <th class="tth" style="width: 104px;">Lot acquired</th>
+            <th class="tth" style="width: 84px;">Held</th>
+            <th class="tth" style="width: 84px;">Type</th>
+            <th class="tth" style="width: 126px;">Gain / loss</th>
+            <th class="tth">Tax</th>
+          </tr>
+        </thead>
+        <tbody>
+          <sc-for list="{{sales}}" as="s" hint-placeholder-count="6">
+            <tr>
+              <td class="tcell" style="text-align: left;">
+                <span style="display: block; font-weight: 500;">{{s.name}}</span>
+                <span style="display: block; font-size: 11px; color: #9A948A; margin-top: 2px;">{{s.cls}}</span>
+              </td>
+              <td class="tcell num" style="color: #625E56;">{{s.sold}}</td>
+              <td class="tcell num">{{s.qty}}</td>
+              <td class="tcell num">{{s.proceeds}}</td>
+              <td class="tcell num" style="color: #625E56;">{{s.cost}}</td>
+              <td class="tcell num" style="color: #625E56;">{{s.acq}}</td>
+              <td class="tcell num" style="color: #7C776D; font-size: 12px;">{{s.held}}</td>
+              <td class="tcell"><span class="chip" style="background: {{s.chipBg}}; color: {{s.chipFg}};">{{s.type}}</span></td>
+              <td class="tcell num" style="font-weight: 500; color: {{s.color}};">{{s.gain}}</td>
+              <td class="tcell num" style="color: #625E56;">{{s.tax}}</td>
+            </tr>
+          </sc-for>
+          <tr>
+            <td class="tcell" colspan="8" style="text-align: right; font-weight: 600; border-bottom: none; border-top: 1px solid #E4E0D7;">Total realised</td>
+            <td class="tcell num" style="font-weight: 600; color: #2D6A4F; border-bottom: none; border-top: 1px solid #E4E0D7;">+₹4,46,129</td>
+            <td class="tcell num" style="font-weight: 600; border-bottom: none; border-top: 1px solid #E4E0D7;">₹57,842</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style="flex-grow: 1;"></div>
+
+      <!-- Unrealised split -->
+      <div style="flex-shrink: 0; margin-top: 14px; padding-top: 15px; border-top: 1px solid #E4E0D7; display: flex; gap: 22px; align-items: flex-start;">
+        <div style="flex-grow: 1;">
+          <h3 style="margin: 0; font-size: 13px; font-weight: 600;">If you sold everything today</h3>
+          <p style="margin: 4px 0 11px; font-size: 11px; color: #7C776D;">Unrealised gain split by the holding period each lot would fall into</p>
+          <div style="display: flex; height: 30px; border-radius: 6px; overflow: hidden;">
+            <span style="width: 87%; background: #2D6A4F; display: flex; align-items: center; padding-left: 11px;">
+              <span class="num" style="font-size: 12px; font-weight: 500; color: #F6F4EF;">LTCG ₹29,84,200</span>
+            </span>
+            <span style="width: 13%; background: #C8963E; display: flex; align-items: center; padding-left: 11px;">
+              <span class="num" style="font-size: 12px; font-weight: 500; color: #3A2A08;">STCG ₹4,44,340</span>
+            </span>
+          </div>
+        </div>
+        <div style="width: 300px; box-sizing: border-box; padding: 13px 16px; background: #F2F6F3; border: 1px solid #D5E3DA; border-radius: 9px;">
+          <div style="font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: #4A7A60;">Approaching long-term</div>
+          <div class="num" style="font-size: 19px; font-weight: 500; margin-top: 5px; color: #1F4832;">₹6,84,200</div>
+          <div style="font-size: 11px; color: #4A7A60; margin-top: 4px;">of gain crosses into LTCG within 90 days, across 4 lots</div>
+        </div>
+        <div style="width: 300px; box-sizing: border-box; padding: 13px 16px; background: #FBFAF7; border: 1px solid #E4E0D7; border-radius: 9px;">
+          <div style="font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: #7C776D;">Exemption remaining</div>
+          <div class="num" style="font-size: 19px; font-weight: 500; margin-top: 5px;">₹0</div>
+          <div style="font-size: 11px; color: #7C776D; margin-top: 4px;">₹1,25,000 LTCG exemption fully used this FY</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1020}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const LT = { chipBg: '#F2F6F3', chipFg: '#2D6A4F' };
+    const ST = { chipBg: '#FBF3E8', chipFg: '#8A6520' };
+    const SL = { chipBg: '#EFEBE2', chipFg: '#4A4741' };
+    return {
+      tiles: [
+        { label: 'Realised STCG', value: '₹34,736', note: 'Equity · taxed at 20%',
+          bg: '#FFFFFF', border: '#E4E0D7', color: '#1C1B18', labelColor: '#7C776D', noteColor: '#9A948A' },
+        { label: 'Realised LTCG', value: '₹3,25,133', note: 'Equity · ₹2,00,133 taxable after exemption',
+          bg: '#FFFFFF', border: '#E4E0D7', color: '#1C1B18', labelColor: '#7C776D', noteColor: '#9A948A' },
+        { label: 'Debt gains (slab)', value: '₹86,260', note: 'Units bought after 1 Apr 2023',
+          bg: '#FFFFFF', border: '#E4E0D7', color: '#1C1B18', labelColor: '#7C776D', noteColor: '#9A948A' },
+        { label: 'Estimated tax', value: '₹57,842', note: 'STCG ₹6,947 · LTCG ₹25,017 · slab ₹25,878',
+          bg: '#1C1B18', border: '#1C1B18', color: '#F6F4EF', labelColor: '#A8A296', noteColor: '#A8A296' }
+      ],
+      sales: [
+        { name: 'HDFC Flexi Cap', cls: 'Equity fund', sold: '28 Aug 2026', qty: '1,240', proceeds: '₹5,11,872', cost: '₹2,46,016', acq: '14 Jan 2019', held: '2,783 d', type: 'LTCG', gain: '+₹2,65,856', tax: '₹17,607', color: '#2D6A4F', chipBg: LT.chipBg, chipFg: LT.chipFg },
+        { name: 'ICICI Pru Liquid', cls: 'Debt fund', sold: '11 Sep 2026', qty: '3,800', proceeds: '₹13,72,560', cost: '₹12,86,300', acq: '04 Apr 2024', held: '890 d', type: 'SLAB', gain: '+₹86,260', tax: '₹25,878', color: '#2D6A4F', chipBg: SL.chipBg, chipFg: SL.chipFg },
+        { name: 'Infosys', cls: 'Equity — direct', sold: '22 Jul 2026', qty: '120', proceeds: '₹1,90,608', cost: '₹1,18,344', acq: '11 Sep 2020', held: '2,141 d', type: 'LTCG', gain: '+₹72,264', tax: '₹7,410', color: '#2D6A4F', chipBg: LT.chipBg, chipFg: LT.chipFg },
+        { name: 'Tata Motors', cls: 'Equity — direct', sold: '05 Aug 2026', qty: '200', proceeds: '₹1,72,460', cost: '₹1,47,720', acq: '19 Mar 2026', held: '139 d', type: 'STCG', gain: '+₹24,740', tax: '₹4,948', color: '#2D6A4F', chipBg: ST.chipBg, chipFg: ST.chipFg },
+        { name: 'Reliance Industries', cls: 'Equity — direct', sold: '02 Sep 2026', qty: '60', proceeds: '₹1,62,744', cost: '₹1,52,748', acq: '22 May 2026', held: '103 d', type: 'STCG', gain: '+₹9,996', tax: '₹1,999', color: '#2D6A4F', chipBg: ST.chipBg, chipFg: ST.chipFg },
+        { name: 'Asian Paints', cls: 'Equity — direct', sold: '14 Jun 2026', qty: '90', proceeds: '₹2,64,789', cost: '₹2,77,776', acq: '03 Feb 2024', held: '862 d', type: 'LTCG', gain: '−₹12,987', tax: '— set off', color: '#9B2C22', chipBg: LT.chipBg, chipFg: LT.chipFg }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-09-20T11:25:00Z" },
+  "title": "Portfolio Manager — Screen Designs",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 1440, "h": 1080, "title": "1 · Dashboard", "is_interactive": true },
+    "Holdings.dc.html": { "x": 1520, "y": 0, "w": 1440, "h": 1080, "title": "2 · Holdings — expanded to tax lots" },
+    "Analytics.dc.html": { "x": 3040, "y": 0, "w": 1440, "h": 1080, "title": "3 · Analytics — risk & return matrix" },
+    "Tax.dc.html": { "x": 0, "y": 1200, "w": 1440, "h": 1020, "title": "4 · Capital gains (FY)" },
+    "Mobile.dc.html": { "x": 1520, "y": 1200, "w": 390, "h": 844, "title": "5 · Dashboard on phone" }
+  },
+  "order": [
+    "Main.dc.html",
+    "Holdings.dc.html",
+    "Analytics.dc.html",
+    "Tax.dc.html",
+    "Mobile.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "x": 0,
+      "y": -280,
+      "text": "Ledger — personal portfolio manager",
+      "kind": "title1",
+      "maxW": 4480
+    },
+    "n1": {
+      "x": 4560,
+      "y": 0,
+      "w": 380,
+      "text": "Sample portfolio — every figure here is demo data, arithmetically consistent across all five screens so the layouts can be judged on real-shaped numbers.\n\nThe dashboard period selector works: click 1M/3M/6M/1Y/3Y/5Y/Max and the chart, axis and headline returns recompute from their own series.",
+      "color": "blue"
+    },
+    "n2": {
+      "x": 4560,
+      "y": 320,
+      "w": 380,
+      "text": "Two deliberate choices worth your eye:\n\n1. XIRR and TWR are labelled separately and never mixed. Benchmark overlays use TWR only — comparing XIRR to Nifty is the apples-to-oranges error most retail tools make.\n\n2. The Tax screen carries an unresolved-rules banner until the rate set is confirmed against current law. It states plainly that these are planning figures, not a filing.",
+      "color": "orange"
+    },
+    "n3": {
+      "x": 1980,
+      "y": 1200,
+      "w": 380,
+      "text": "Phone layout drops the donut for a stacked bar — seven slices are unreadable at 390px — and keeps every touch target at 44px or more.",
+      "color": "green"
+    }
+  },
+  "designSystems": []
+}

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Analytics</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#F6F4EF;font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#8A6520;text-decoration:none}
+a:hover{color:#5E4415}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.navlink{display:flex;align-items:center;height:44px;padding:0 14px;border-radius:8px;font-size:14px;color:#625E56}
+.navlink:hover{background:#EFEBE2;color:#1C1B18}
+.navlink[aria-current="page"]{background:#1C1B18;color:#F6F4EF}
+.navlink[aria-current="page"]:hover{background:#1C1B18;color:#F6F4EF}
+.mth{font-size:10px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:#7C776D;padding:0 0 9px;text-align:right}
+.mcell{padding:0;text-align:right}
+.heat{display:block;padding:9px 11px;border-radius:5px;font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;font-size:13px}
+</style>
+</helmet>
+
+<div style="width: 1440px; height: 1080px; box-sizing: border-box; background: #F6F4EF; color: #1C1B18; display: flex; flex-direction: column;">
+
+  <header style="height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 0 32px; background: #FFFFFF; border-bottom: 1px solid #E4E0D7; display: flex; align-items: center; gap: 28px;">
+    <div style="display: flex; align-items: baseline; gap: 9px;">
+      <span style="font-family: 'Instrument Serif', Georgia, serif; font-size: 25px; letter-spacing: -0.01em;">Ledger</span>
+      <span style="font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #9A948A;">Portfolio</span>
+    </div>
+    <nav style="display: flex; gap: 2px; flex-grow: 1;">
+      <a class="navlink" href="Main.dc.html">Dashboard</a>
+      <a class="navlink" href="Holdings.dc.html">Holdings</a>
+      <a class="navlink" href="#transactions">Transactions</a>
+      <a class="navlink" href="Analytics.dc.html" aria-current="page">Analytics</a>
+      <a class="navlink" href="Tax.dc.html">Tax</a>
+      <a class="navlink" href="#allocation">Allocation</a>
+      <a class="navlink" href="#income">Income</a>
+    </nav>
+    <div style="display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; background: #F2F6F3; border: 1px solid #D5E3DA; border-radius: 999px;">
+      <span style="width: 6px; height: 6px; border-radius: 50%; background: #2D6A4F;"></span>
+      <span class="num" style="font-size: 11px; color: #2D6A4F;">Priced 19 Sep · 23:04</span>
+    </div>
+  </header>
+
+  <div style="flex-grow: 1; box-sizing: border-box; padding: 22px 32px 26px; display: flex; flex-direction: column; gap: 16px; min-height: 0;">
+
+    <div style="display: flex; align-items: flex-end; gap: 20px; flex-shrink: 0;">
+      <div style="flex-grow: 1;">
+        <h1 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 30px; font-weight: 400;">Analytics</h1>
+        <p style="margin: 5px 0 0; font-size: 13px; color: #625E56;">Time-weighted returns throughout, so every figure here is comparable to the benchmark. Money-weighted XIRR is on the dashboard.</p>
+      </div>
+      <label for="bench" style="font-size: 12px; color: #625E56;">Benchmark</label>
+      <select id="bench" style="height: 38px; box-sizing: border-box; padding: 0 11px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 8px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; color: #1C1B18;">
+        <option>Nifty 50 TRI</option>
+        <option>Nifty 500 TRI</option>
+        <option>BSE Sensex TRI</option>
+      </select>
+    </div>
+
+    <!-- Risk tiles -->
+    <div style="display: flex; gap: 1px; background: #E4E0D7; border: 1px solid #E4E0D7; border-radius: 10px; overflow: hidden; flex-shrink: 0;">
+      <sc-for list="{{risk}}" as="r" hint-placeholder-count="6">
+        <div style="flex-grow: 1; box-sizing: border-box; padding: 14px 18px; background: #FFFFFF;">
+          <div style="font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: #7C776D;">{{r.label}}</div>
+          <div class="num" style="font-size: 22px; font-weight: 500; margin-top: 5px; color: {{r.color}};">{{r.value}}</div>
+          <div style="font-size: 11px; color: #9A948A; margin-top: 4px;">{{r.note}}</div>
+        </div>
+      </sc-for>
+    </div>
+
+    <!-- Charts -->
+    <div style="display: flex; gap: 16px; height: 262px; flex-shrink: 0;">
+
+      <div style="flex-grow: 1; box-sizing: border-box; padding: 18px 22px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px; display: flex; flex-direction: column;">
+        <div style="display: flex; align-items: baseline; gap: 10px;">
+          <h2 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 19px; font-weight: 400;">Drawdown</h2>
+          <span style="font-size: 11px; color: #7C776D;">Percentage below the running peak · last 24 months</span>
+          <span style="flex-grow: 1;"></span>
+          <span class="num" style="font-size: 13px; font-weight: 600; color: #9B2C22;">−18.42% max</span>
+        </div>
+        <div style="flex-grow: 1; margin-top: 12px;">
+          <svg viewBox="0 0 800 172" width="100%" height="100%" preserveAspectRatio="none" role="img" aria-label="Drawdown from running peak over 24 months, deepest 18.42 percent in October 2025, fully recovered by March 2026">
+            <line x1="44" y1="6" x2="800" y2="6" stroke="#E4E0D7" stroke-width="1"></line>
+            <line x1="44" y1="48" x2="800" y2="48" stroke="#F0ECE3" stroke-width="1"></line>
+            <line x1="44" y1="90" x2="800" y2="90" stroke="#F0ECE3" stroke-width="1"></line>
+            <line x1="44" y1="132" x2="800" y2="132" stroke="#F0ECE3" stroke-width="1"></line>
+            <text x="36" y="10" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">0%</text>
+            <text x="36" y="52" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">−6%</text>
+            <text x="36" y="94" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">−12%</text>
+            <text x="36" y="136" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">−18%</text>
+            <g transform="translate(44, 6)">
+              <path d="{{dd.area}}" fill="#9B2C22" fill-opacity="0.11"></path>
+              <path d="{{dd.line}}" fill="none" stroke="#9B2C22" stroke-width="1.9" stroke-linejoin="round"></path>
+              <circle cx="{{dd.troughX}}" cy="{{dd.troughY}}" r="4" fill="#9B2C22" stroke="#FFFFFF" stroke-width="2"></circle>
+            </g>
+            <text x="44" y="164" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">Sep 2024</text>
+            <text x="800" y="164" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">Sep 2026</text>
+          </svg>
+        </div>
+      </div>
+
+      <div style="width: 440px; flex-shrink: 0; box-sizing: border-box; padding: 18px 22px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px; display: flex; flex-direction: column;">
+        <h2 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 19px; font-weight: 400;">Rolling 1-year returns</h2>
+        <p style="margin: 4px 0 0; font-size: 11px; color: #7C776D;">Every 1-year window since inception, stepped daily · 2,287 windows</p>
+        <div style="flex-grow: 1; display: flex; align-items: flex-end; gap: 9px; margin-top: 14px;">
+          <sc-for list="{{rolling}}" as="b" hint-placeholder-count="6">
+            <div style="flex-grow: 1; display: flex; flex-direction: column; align-items: center; gap: 6px;">
+              <span class="num" style="font-size: 11px; font-weight: 500; color: #3E3A34;">{{b.pct}}</span>
+              <span style="display: block; width: 100%; border-radius: 4px 4px 0 0; height: {{b.h}}; background: {{b.color}};"></span>
+              <span class="num" style="font-size: 10px; color: #7C776D;">{{b.range}}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #F0ECE3; display: flex; gap: 18px;">
+          <span style="font-size: 11px; color: #625E56;">Median <span class="num" style="font-weight: 600; color: #1C1B18;">+17.4%</span></span>
+          <span style="font-size: 11px; color: #625E56;">Negative windows <span class="num" style="font-weight: 600; color: #9B2C22;">4%</span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Return matrix -->
+    <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 18px 22px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px; display: flex; flex-direction: column;">
+      <div style="display: flex; align-items: baseline; gap: 10px; flex-shrink: 0;">
+        <h2 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 19px; font-weight: 400;">Return matrix</h2>
+        <span style="font-size: 11px; color: #7C776D;">By asset class and period · annualised beyond one year</span>
+      </div>
+      <table style="width: 100%; border-collapse: separate; border-spacing: 4px 3px; margin-top: 10px;">
+        <thead>
+          <tr>
+            <th class="mth" style="text-align: left; width: 210px;">Asset class</th>
+            <th class="mth">1M</th>
+            <th class="mth">3M</th>
+            <th class="mth">6M</th>
+            <th class="mth">1Y</th>
+            <th class="mth">3Y p.a.</th>
+            <th class="mth">5Y p.a.</th>
+            <th class="mth">Since inception</th>
+            <th class="mth" style="width: 96px;">Weight</th>
+          </tr>
+        </thead>
+        <tbody>
+          <sc-for list="{{matrix}}" as="m" hint-placeholder-count="9">
+            <tr>
+              <td style="text-align: left; font-size: 13px; padding: 0; color: {{m.nameColor}}; font-weight: {{m.weight}};">
+                <span style="display: flex; align-items: center; gap: 9px; border-top: {{m.rule}};  padding: 8px 0;">
+                  <span style="width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; background: {{m.dot}};"></span>
+                  {{m.name}}
+                </span>
+              </td>
+              <sc-for list="{{m.cells}}" as="c" hint-placeholder-count="7">
+                <td class="mcell"><span class="heat" style="background: {{c.bg}}; color: {{c.fg}};">{{c.v}}</span></td>
+              </sc-for>
+              <td class="mcell"><span class="num" style="display: block; padding: 9px 11px; font-size: 12px; color: #7C776D;">{{m.wt}}</span></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  heat(v) {
+    if (v < 0)   return { bg: '#F7EAE8', fg: '#9B2C22' };
+    if (v < 5)   return { bg: '#F5F6F4', fg: '#4A4741' };
+    if (v < 10)  return { bg: '#EAF1EC', fg: '#2F4E3C' };
+    if (v < 15)  return { bg: '#D9E9DF', fg: '#27523B' };
+    if (v < 20)  return { bg: '#C2DCCD', fg: '#1F4832' };
+    return { bg: '#A6CBB6', fg: '#173B28' };
+  }
+
+  fmt(v) { return (v > 0 ? '+' : '') + v.toFixed(2) + '%'; }
+
+  row(name, dot, vals, wt, opts) {
+    const o = opts || {};
+    return {
+      name: name, dot: dot, wt: wt,
+      nameColor: o.strong ? '#1C1B18' : '#3E3A34',
+      weight: o.strong ? '600' : '400',
+      rule: o.rule ? '1px solid #E4E0D7' : 'none',
+      cells: vals.map((v) => {
+        const h = this.heat(v);
+        return { v: this.fmt(v), bg: h.bg, fg: h.fg };
+      })
+    };
+  }
+
+  path(vals, w, h, lo) {
+    const step = w / (vals.length - 1);
+    return vals.map((v, i) => {
+      const x = (i * step).toFixed(1);
+      const y = ((v / lo) * h).toFixed(1);
+      return (i === 0 ? 'M' : 'L') + x + ',' + y;
+    }).join(' ');
+  }
+
+  renderVals() {
+    const dd = [0, -1.2, -3.4, -2.1, 0, -0.8, -4.2, -8.6, -12.4, -18.42, -15.2, -11.8,
+                -8.4, -5.1, -2.4, 0, -1.1, -3.8, -2.2, 0, -0.6, -2.4, -1.1, 0];
+    const W = 756, H = 152, LO = -20;
+    const line = this.path(dd, W, H, LO);
+    const step = W / (dd.length - 1);
+    const ti = dd.indexOf(-18.42);
+
+    return {
+      risk: [
+        { label: 'Max drawdown',   value: '−18.42%', note: 'Oct 2025 · recovered in 5 months', color: '#9B2C22' },
+        { label: 'Volatility',     value: '13.84%',  note: 'Annualised, daily returns',        color: '#1C1B18' },
+        { label: 'Sharpe ratio',   value: '1.04',    note: 'Rf = 6.9% · 10Y G-Sec',            color: '#1C1B18' },
+        { label: 'Beta',           value: '0.92',    note: 'vs Nifty 50 TRI',                  color: '#1C1B18' },
+        { label: 'Best month',     value: '+8.31%',  note: 'Jul 2024',                         color: '#2D6A4F' },
+        { label: 'Worst month',    value: '−7.14%',  note: 'Oct 2025',                         color: '#9B2C22' }
+      ],
+      dd: {
+        line: line,
+        area: line + ' L' + W + ',0 L0,0 Z',
+        troughX: (ti * step).toFixed(1),
+        troughY: ((-18.42 / LO) * H).toFixed(1)
+      },
+      rolling: [
+        { range: '<0%',     pct: '4%',  h: '11%',  color: '#9B2C22' },
+        { range: '0–10%',   pct: '11%', h: '30%',  color: '#C8963E' },
+        { range: '10–15%',  pct: '19%', h: '52%',  color: '#7B9DB3' },
+        { range: '15–20%',  pct: '28%', h: '100%', color: '#2D6A4F' },
+        { range: '20–25%',  pct: '24%', h: '84%',  color: '#4C8A67' },
+        { range: '>25%',    pct: '14%', h: '46%',  color: '#5B9C7B' }
+      ],
+      matrix: [
+        this.row('Equity — direct', '#2D6A4F', [3.12, 8.24, 13.61, 24.38, 19.42, 21.06, 18.94], '33.8%'),
+        this.row('Equity — funds',  '#5B9C7B', [2.84, 7.11, 11.92, 21.14, 17.86, 19.22, 17.41], '27.7%'),
+        this.row('EPF & PPF',       '#3B5E78', [0.64, 1.92, 3.86, 7.84, 8.02, 8.11, 8.14],      '15.0%'),
+        this.row('Debt funds',      '#7B9DB3', [0.61, 1.84, 3.42, 7.18, 6.92, 6.41, 6.88],      '9.0%'),
+        this.row('FDs & bonds',     '#C8963E', [0.58, 1.74, 3.51, 7.02, 6.84, 6.22, 6.61],      '6.7%'),
+        this.row('Gold & SGB',      '#A87332', [1.92, 6.42, 14.28, 26.84, 18.12, 13.94, 12.86], '4.3%'),
+        this.row('Cash',            '#ACA69A', [0.28, 0.84, 1.68, 3.42, 3.38, 3.21, 3.44],      '3.5%'),
+        this.row('Portfolio (TWR)', '#1C1B18', [2.14, 5.81, 9.38, 18.21, 14.93, 16.08, 15.76],  '100%', { strong: true, rule: true }),
+        this.row('Nifty 50 TRI',    '#9A948A', [1.42, 4.23, 7.11, 12.74, 11.82, 13.41, 11.94],  '—')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

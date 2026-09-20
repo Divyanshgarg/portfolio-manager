@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Portfolio — phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#F6F4EF;font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#8A6520;text-decoration:none}
+a:hover{color:#5E4415}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.pill{height:44px;min-width:52px;padding:0 14px;border:1px solid #E4E0D7;background:#FFFFFF;border-radius:8px;font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;color:#625E56;cursor:pointer}
+.pill[aria-pressed="true"]{background:#1C1B18;border-color:#1C1B18;color:#F6F4EF}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex-grow:1;height:64px;background:none;border:none;font-family:'IBM Plex Sans',sans-serif;font-size:10px;color:#9A948A;cursor:pointer;text-decoration:none}
+.tab[aria-current="page"]{color:#1C1B18}
+</style>
+</helmet>
+
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F4EF; color: #1C1B18; display: flex; flex-direction: column; overflow: hidden;">
+
+  <!-- Header -->
+  <header style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px; background: #FFFFFF; border-bottom: 1px solid #E4E0D7; display: flex; align-items: center; gap: 10px;">
+    <span style="font-family: 'Instrument Serif', Georgia, serif; font-size: 22px; flex-grow: 1;">Ledger</span>
+    <div style="display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; background: #F2F6F3; border: 1px solid #D5E3DA; border-radius: 999px;">
+      <span style="width: 5px; height: 5px; border-radius: 50%; background: #2D6A4F;"></span>
+      <span class="num" style="font-size: 10px; color: #2D6A4F;">23:04</span>
+    </div>
+    <button type="button" aria-label="Settings" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: none; border: none; cursor: pointer; color: #625E56;">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.09A1.65 1.65 0 0 0 10.6 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+    </button>
+  </header>
+
+  <!-- Scroll body -->
+  <div style="flex-grow: 1; min-height: 0; overflow: hidden; box-sizing: border-box; padding: 14px 16px; display: flex; flex-direction: column; gap: 11px;">
+
+    <!-- Net worth -->
+    <section style="flex-shrink: 0; box-sizing: border-box; padding: 15px 17px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+      <div style="font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #7C776D;">Net worth</div>
+      <div class="num" style="font-size: 31px; font-weight: 500; letter-spacing: -0.015em; margin-top: 6px;">₹1,42,68,540</div>
+      <div style="display: flex; align-items: center; gap: 12px; margin-top: 7px;">
+        <span style="display: flex; align-items: center; gap: 4px; color: #2D6A4F;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14l5-5 5 5"></path></svg>
+          <span class="num" style="font-size: 14px; font-weight: 500;">₹84,320 (+0.59%)</span>
+        </span>
+        <span style="font-size: 11px; color: #9A948A;">today</span>
+      </div>
+    </section>
+
+    <!-- Chart -->
+    <section style="flex-shrink: 0; box-sizing: border-box; padding: 15px 17px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="width: 14px; height: 2.5px; background: #2D6A4F; border-radius: 2px;"></span>
+          <span class="num" style="font-size: 14px; font-weight: 600; color: #2D6A4F;">+18.21%</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="width: 14px; height: 0; border-top: 2.5px dashed #9A948A;"></span>
+          <span class="num" style="font-size: 13px; color: #625E56;">+12.74%</span>
+        </div>
+        <span style="flex-grow: 1;"></span>
+        <span style="font-size: 11px; color: #7C776D;">1Y · TWR</span>
+      </div>
+      <svg viewBox="0 0 340 96" width="100%" height="96" preserveAspectRatio="none" style="margin-top: 10px; display: block;" role="img" aria-label="Portfolio up 18.21 percent over one year against the benchmark's 12.74 percent">
+        <path d="{{chart.area}}" fill="#2D6A4F" fill-opacity="0.08"></path>
+        <path d="{{chart.bench}}" fill="none" stroke="#9A948A" stroke-width="1.6" stroke-dasharray="4 3.5"></path>
+        <path d="{{chart.port}}" fill="none" stroke="#2D6A4F" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></path>
+        <circle cx="340" cy="{{chart.lastY}}" r="3.6" fill="#2D6A4F" stroke="#FFFFFF" stroke-width="1.8"></circle>
+      </svg>
+      <div role="group" aria-label="Chart period" style="display: flex; gap: 6px; margin-top: 11px;">
+        <button type="button" class="pill" aria-pressed="false">1M</button>
+        <button type="button" class="pill" aria-pressed="false">6M</button>
+        <button type="button" class="pill" aria-pressed="true">1Y</button>
+        <button type="button" class="pill" aria-pressed="false">5Y</button>
+        <button type="button" class="pill" aria-pressed="false">Max</button>
+      </div>
+    </section>
+
+    <!-- Allocation as a stacked bar: a donut is unreadable at this width -->
+    <section style="flex-shrink: 0; box-sizing: border-box; padding: 15px 17px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+      <div style="display: flex; align-items: baseline; gap: 8px;">
+        <h2 style="margin: 0; font-size: 13px; font-weight: 600;">Allocation</h2>
+        <span style="font-size: 11px; color: #9B2C22;">Equity +6.5pp over target</span>
+      </div>
+      <div style="display: flex; height: 26px; margin-top: 10px; border-radius: 6px; overflow: hidden; gap: 1.5px;">
+        <sc-for list="{{alloc}}" as="a" hint-placeholder-count="7">
+          <span style="width: {{a.pct}}; background: {{a.color}};"></span>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 11px;">
+        <sc-for list="{{alloc}}" as="a" hint-placeholder-count="7">
+          <span style="display: flex; align-items: center; gap: 6px;">
+            <span style="width: 8px; height: 8px; border-radius: 2px; background: {{a.color}};"></span>
+            <span style="font-size: 11px; color: #3E3A34;">{{a.short}}</span>
+            <span class="num" style="font-size: 11px; color: #7C776D;">{{a.pct}}</span>
+          </span>
+        </sc-for>
+      </div>
+    </section>
+
+    <!-- Returns -->
+    <section style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 15px 17px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+      <div style="display: flex; align-items: baseline; gap: 8px;">
+        <h2 style="margin: 0; font-size: 13px; font-weight: 600;">Returns</h2>
+        <span style="font-size: 10px; color: #7C776D;">vs Nifty 50 TRI</span>
+        <span style="flex-grow: 1;"></span>
+        <span style="font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: #9A948A;">XIRR 16.42%</span>
+      </div>
+      <div style="margin-top: 7px;">
+        <sc-for list="{{returns}}" as="r" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid #F5F2EB;">
+            <span style="flex-grow: 1; font-size: 13px; color: #3E3A34;">{{r.label}}</span>
+            <span class="num" style="font-size: 13px; color: #9A948A; width: 60px; text-align: right;">{{r.bench}}</span>
+            <span class="num" style="font-size: 13px; font-weight: 600; color: #2D6A4F; width: 64px; text-align: right;">{{r.port}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </div>
+
+  <!-- Tab bar -->
+  <nav style="flex-shrink: 0; height: 68px; box-sizing: border-box; padding-bottom: 4px; background: #FFFFFF; border-top: 1px solid #E4E0D7; display: flex;">
+    <a class="tab" href="Mobile.dc.html" aria-current="page">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+      Dashboard
+    </a>
+    <a class="tab" href="Holdings.dc.html">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+      Holdings
+    </a>
+    <a class="tab" href="#add">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
+      Add
+    </a>
+    <a class="tab" href="Analytics.dc.html">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+      Analytics
+    </a>
+    <a class="tab" href="Tax.dc.html">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+      Tax
+    </a>
+  </nav>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  path(vals, lo, hi, w, h) {
+    const step = w / (vals.length - 1);
+    return vals.map((v, i) => {
+      const x = (i * step).toFixed(1);
+      const y = (h - ((v - lo) / (hi - lo)) * h).toFixed(1);
+      return (i === 0 ? 'M' : 'L') + x + ',' + y;
+    }).join(' ');
+  }
+
+  renderVals() {
+    const W = 340, H = 88;
+    const port  = [100, 102.4, 99.8, 104.6, 107.2, 105.1, 109.8, 113.4, 111.2, 114.9, 116.3, 118.21];
+    const bench = [100, 101.8, 98.9, 102.1, 104.0, 102.8, 105.9, 108.1, 106.4, 109.3, 111.0, 112.74];
+    const lo = 96, hi = 122;
+    const p = this.path(port, lo, hi, W, H);
+
+    return {
+      chart: {
+        port: p,
+        bench: this.path(bench, lo, hi, W, H),
+        area: p + ' L' + W + ',' + H + ' L0,' + H + ' Z',
+        lastY: (H - ((118.21 - lo) / (hi - lo)) * H).toFixed(1)
+      },
+      alloc: [
+        { short: 'Eq direct', pct: '33.8%', color: '#2D6A4F' },
+        { short: 'Eq funds',  pct: '27.7%', color: '#5B9C7B' },
+        { short: 'EPF/PPF',   pct: '15.0%', color: '#3B5E78' },
+        { short: 'Debt',      pct: '9.0%',  color: '#7B9DB3' },
+        { short: 'FD/bonds',  pct: '6.7%',  color: '#C8963E' },
+        { short: 'Gold',      pct: '4.3%',  color: '#A87332' },
+        { short: 'Cash',      pct: '3.5%',  color: '#ACA69A' }
+      ],
+      returns: [
+        { label: '1 month',      bench: '+1.42%',  port: '+2.14%' },
+        { label: '1 year',       bench: '+12.74%', port: '+18.21%' },
+        { label: '3 years p.a.', bench: '+11.82%', port: '+14.93%' },
+        { label: 'FY to date',   bench: '+5.12%',  port: '+7.64%' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Portfolio Dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#F6F4EF;font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#8A6520;text-decoration:none}
+a:hover{color:#5E4415}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.navlink{display:flex;align-items:center;height:44px;padding:0 14px;border-radius:8px;font-size:14px;color:#625E56}
+.navlink:hover{background:#EFEBE2;color:#1C1B18}
+.navlink[aria-current="page"]{background:#1C1B18;color:#F6F4EF}
+.navlink[aria-current="page"]:hover{background:#1C1B18;color:#F6F4EF}
+.pbtn{height:34px;min-width:52px;padding:0 12px;border:1px solid #E4E0D7;background:#FFFFFF;border-radius:7px;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500;color:#625E56;cursor:pointer}
+.pbtn:hover{border-color:#C7C1B4;color:#1C1B18}
+.pbtn[aria-pressed="true"]{background:#1C1B18;border-color:#1C1B18;color:#F6F4EF}
+th{text-align:right;font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:#7C776D;padding:0 0 10px;border-bottom:1px solid #E4E0D7}
+td{padding:11px 0;border-bottom:1px solid #F0ECE3;font-size:14px;text-align:right}
+</style>
+</helmet>
+
+<div style="width: 1440px; height: 1080px; box-sizing: border-box; background: #F6F4EF; color: #1C1B18; display: flex; flex-direction: column;">
+
+  <!-- ══ Top bar ══ -->
+  <header style="height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 0 32px; background: #FFFFFF; border-bottom: 1px solid #E4E0D7; display: flex; align-items: center; gap: 28px;">
+    <div style="display: flex; align-items: baseline; gap: 9px;">
+      <span style="font-family: 'Instrument Serif', Georgia, serif; font-size: 25px; letter-spacing: -0.01em;">Ledger</span>
+      <span style="font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #9A948A;">Portfolio</span>
+    </div>
+    <nav style="display: flex; gap: 2px; flex-grow: 1;">
+      <a class="navlink" href="Main.dc.html" aria-current="page">Dashboard</a>
+      <a class="navlink" href="Holdings.dc.html">Holdings</a>
+      <a class="navlink" href="#transactions">Transactions</a>
+      <a class="navlink" href="Analytics.dc.html">Analytics</a>
+      <a class="navlink" href="Tax.dc.html">Tax</a>
+      <a class="navlink" href="#allocation">Allocation</a>
+      <a class="navlink" href="#income">Income</a>
+    </nav>
+    <div style="display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; background: #F2F6F3; border: 1px solid #D5E3DA; border-radius: 999px;">
+      <span style="width: 6px; height: 6px; border-radius: 50%; background: #2D6A4F;"></span>
+      <span class="num" style="font-size: 11px; color: #2D6A4F;">Priced 19 Sep · 23:04</span>
+    </div>
+    <button type="button" aria-label="Settings" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: transparent; border: none; border-radius: 8px; cursor: pointer; color: #625E56;">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.09A1.65 1.65 0 0 0 10.6 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+    </button>
+  </header>
+
+  <div style="flex-grow: 1; box-sizing: border-box; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 18px;">
+
+    <!-- ══ Hero row ══ -->
+    <section style="display: flex; gap: 18px; flex-shrink: 0;">
+      <div style="flex-grow: 1; box-sizing: border-box; padding: 22px 26px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+        <div style="font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: #7C776D;">Net worth</div>
+        <div style="display: flex; align-items: flex-end; gap: 18px; margin-top: 9px;">
+          <div class="num" style="font-size: 44px; font-weight: 500; letter-spacing: -0.02em; line-height: 1;">₹1,42,68,540</div>
+          <div style="display: flex; align-items: center; gap: 5px; padding-bottom: 4px; color: #2D6A4F;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14l5-5 5 5"></path></svg>
+            <span class="num" style="font-size: 16px; font-weight: 500;">₹84,320</span>
+            <span class="num" style="font-size: 16px;">(+0.59%)</span>
+          </div>
+        </div>
+        <div style="font-size: 12px; color: #7C776D; margin-top: 7px;">Across 6 accounts · 41 instruments · today</div>
+      </div>
+
+      <div style="width: 232px; box-sizing: border-box; padding: 18px 20px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+        <div style="font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: #7C776D;">Invested</div>
+        <div class="num" style="font-size: 25px; font-weight: 500; margin-top: 9px;">₹1,08,40,000</div>
+        <div style="font-size: 12px; color: #7C776D; margin-top: 6px;">Net of withdrawals</div>
+      </div>
+
+      <div style="width: 232px; box-sizing: border-box; padding: 18px 20px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+        <div style="font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: #7C776D;">Unrealised gain</div>
+        <div class="num" style="font-size: 25px; font-weight: 500; margin-top: 9px; color: #2D6A4F;">+₹34,28,540</div>
+        <div class="num" style="font-size: 12px; color: #2D6A4F; margin-top: 6px;">+31.63% on cost</div>
+      </div>
+
+      <div style="width: 232px; box-sizing: border-box; padding: 18px 20px; background: #1C1B18; border: 1px solid #1C1B18; border-radius: 12px;">
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: #A8A296;">XIRR</span>
+          <span style="font-size: 9px; letter-spacing: .05em; text-transform: uppercase; color: #6F6A60; border: 1px solid #45413A; border-radius: 4px; padding: 1px 5px;">Money-wtd</span>
+        </div>
+        <div class="num" style="font-size: 25px; font-weight: 500; margin-top: 9px; color: #F6F4EF;">16.42%</div>
+        <div style="font-size: 12px; color: #A8A296; margin-top: 6px;">Since inception · Jun 2017</div>
+      </div>
+    </section>
+
+    <!-- ══ Chart + allocation ══ -->
+    <section style="display: flex; gap: 18px; flex-grow: 1;">
+
+      <div style="flex-grow: 1; box-sizing: border-box; padding: 20px 24px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px; display: flex; flex-direction: column;">
+        <div style="display: flex; align-items: flex-start; gap: 20px;">
+          <div style="flex-grow: 1;">
+            <h2 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 20px; font-weight: 400;">Growth of portfolio</h2>
+            <div style="display: flex; align-items: center; gap: 16px; margin-top: 9px;">
+              <div style="display: flex; align-items: center; gap: 7px;">
+                <span style="width: 16px; height: 2.5px; background: #2D6A4F; border-radius: 2px;"></span>
+                <span style="font-size: 12px; color: #625E56;">Portfolio (TWR)</span>
+                <span class="num" style="font-size: 13px; font-weight: 600; color: #2D6A4F;">{{stats.twr}}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 7px;">
+                <span style="width: 16px; height: 0; border-top: 2.5px dashed #9A948A;"></span>
+                <span style="font-size: 12px; color: #625E56;">Nifty 50 TRI</span>
+                <span class="num" style="font-size: 13px; font-weight: 600; color: #625E56;">{{stats.bench}}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 6px; padding: 2px 9px; background: #F2F6F3; border-radius: 999px;">
+                <span class="num" style="font-size: 12px; font-weight: 600; color: #2D6A4F;">{{stats.alpha}}</span>
+                <span style="font-size: 11px; color: #4A7A60;">vs benchmark</span>
+              </div>
+            </div>
+          </div>
+          <div role="group" aria-label="Chart period" style="display: flex; gap: 5px;">
+            <button type="button" class="pbtn" aria-pressed="{{p.is1M}}" onClick="{{p.set1M}}">1M</button>
+            <button type="button" class="pbtn" aria-pressed="{{p.is3M}}" onClick="{{p.set3M}}">3M</button>
+            <button type="button" class="pbtn" aria-pressed="{{p.is6M}}" onClick="{{p.set6M}}">6M</button>
+            <button type="button" class="pbtn" aria-pressed="{{p.is1Y}}" onClick="{{p.set1Y}}">1Y</button>
+            <button type="button" class="pbtn" aria-pressed="{{p.is3Y}}" onClick="{{p.set3Y}}">3Y</button>
+            <button type="button" class="pbtn" aria-pressed="{{p.is5Y}}" onClick="{{p.set5Y}}">5Y</button>
+            <button type="button" class="pbtn" aria-pressed="{{p.isMax}}" onClick="{{p.setMax}}">Max</button>
+          </div>
+        </div>
+
+        <div style="flex-grow: 1; margin-top: 16px;">
+          <svg viewBox="0 0 816 236" width="100%" height="100%" preserveAspectRatio="none" role="img" aria-label="Portfolio value indexed to 100 against Nifty 50 TRI">
+            <line x1="56" y1="8" x2="816" y2="8" stroke="#F0ECE3" stroke-width="1"></line>
+            <line x1="56" y1="56" x2="816" y2="56" stroke="#F0ECE3" stroke-width="1"></line>
+            <line x1="56" y1="104" x2="816" y2="104" stroke="#F0ECE3" stroke-width="1"></line>
+            <line x1="56" y1="152" x2="816" y2="152" stroke="#F0ECE3" stroke-width="1"></line>
+            <line x1="56" y1="198" x2="816" y2="198" stroke="#E4E0D7" stroke-width="1"></line>
+            <text x="46" y="12" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">{{axis.a}}</text>
+            <text x="46" y="60" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">{{axis.b}}</text>
+            <text x="46" y="108" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">{{axis.c}}</text>
+            <text x="46" y="156" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">{{axis.d}}</text>
+            <text x="46" y="202" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">{{axis.e}}</text>
+            <g transform="translate(56, 8)">
+              <path d="{{chart.area}}" fill="#2D6A4F" fill-opacity="0.07"></path>
+              <path d="{{chart.bench}}" fill="none" stroke="#9A948A" stroke-width="1.8" stroke-dasharray="5 4" stroke-linejoin="round"></path>
+              <path d="{{chart.port}}" fill="none" stroke="#2D6A4F" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></path>
+              <circle cx="{{chart.lastX}}" cy="{{chart.lastY}}" r="4.5" fill="#2D6A4F" stroke="#FFFFFF" stroke-width="2"></circle>
+            </g>
+            <text x="56" y="222" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">{{chart.from}}</text>
+            <text x="816" y="222" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A948A">19 Sep 2026</text>
+          </svg>
+        </div>
+      </div>
+
+      <div style="width: 352px; flex-shrink: 0; box-sizing: border-box; padding: 20px 24px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+        <h2 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 20px; font-weight: 400;">Allocation</h2>
+        <div style="display: flex; justify-content: center; margin: 12px 0 14px;">
+          <svg width="176" height="176" viewBox="0 0 176 176" role="img" aria-label="Allocation by asset class: direct equity 33.8 percent, equity mutual funds 27.7 percent, EPF and PPF 15.0 percent, debt funds 9.0 percent, fixed deposits and bonds 6.7 percent, gold 4.3 percent, cash 3.5 percent">
+            <g transform="rotate(-90 88 88)" fill="none" stroke-width="22">
+              <circle cx="88" cy="88" r="70" stroke="#2D6A4F" stroke-dasharray="148.58 291.24" stroke-dashoffset="0"></circle>
+              <circle cx="88" cy="88" r="70" stroke="#5B9C7B" stroke-dasharray="121.74 318.08" stroke-dashoffset="-148.58"></circle>
+              <circle cx="88" cy="88" r="70" stroke="#3B5E78" stroke-dasharray="65.97 373.85" stroke-dashoffset="-270.32"></circle>
+              <circle cx="88" cy="88" r="70" stroke="#7B9DB3" stroke-dasharray="39.45 400.37" stroke-dashoffset="-336.29"></circle>
+              <circle cx="88" cy="88" r="70" stroke="#C8963E" stroke-dasharray="29.60 410.22" stroke-dashoffset="-375.74"></circle>
+              <circle cx="88" cy="88" r="70" stroke="#A87332" stroke-dasharray="19.09 420.73" stroke-dashoffset="-405.34"></circle>
+              <circle cx="88" cy="88" r="70" stroke="#ACA69A" stroke-dasharray="15.35 424.47" stroke-dashoffset="-424.43"></circle>
+            </g>
+            <text x="88" y="83" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#7C776D">EQUITY</text>
+            <text x="88" y="104" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="22" font-weight="500" fill="#1C1B18">61.5%</text>
+          </svg>
+        </div>
+        <sc-for list="{{alloc}}" as="row" hint-placeholder-count="7">
+          <div style="display: flex; align-items: center; gap: 9px; padding: 5px 0;">
+            <span style="width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; background: {{row.color}};"></span>
+            <span style="flex-grow: 1; font-size: 13px; color: #3E3A34;">{{row.name}}</span>
+            <span class="num" style="font-size: 13px; color: #625E56;">{{row.amt}}</span>
+            <span class="num" style="font-size: 13px; font-weight: 500; width: 46px; text-align: right;">{{row.pct}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <!-- ══ Bottom row ══ -->
+    <section style="display: flex; gap: 18px; height: 268px; flex-shrink: 0;">
+
+      <div style="flex-grow: 1; box-sizing: border-box; padding: 20px 24px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px; display: flex; flex-direction: column;">
+        <div style="display: flex; align-items: baseline; gap: 10px;">
+          <h2 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 20px; font-weight: 400;">Period returns</h2>
+          <span style="font-size: 11px; color: #7C776D;">Time-weighted · annualised beyond 1Y</span>
+        </div>
+        <table style="width: 100%; border-collapse: collapse; margin-top: 12px;">
+          <thead>
+            <tr>
+              <th style="text-align: left;">Period</th>
+              <th>Portfolio</th>
+              <th>Nifty 50 TRI</th>
+              <th>Excess</th>
+              <th>Best class</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{periods}}" as="r" hint-placeholder-count="5">
+              <tr>
+                <td style="text-align: left; color: #3E3A34;">{{r.label}}</td>
+                <td class="num" style="font-weight: 500; color: #2D6A4F;">{{r.port}}</td>
+                <td class="num" style="color: #625E56;">{{r.bench}}</td>
+                <td class="num" style="font-weight: 500; color: #2D6A4F;">{{r.excess}}</td>
+                <td style="color: #625E56; font-size: 13px;">{{r.best}}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="width: 352px; flex-shrink: 0; display: flex; flex-direction: column; gap: 18px;">
+
+        <div style="flex-grow: 1; box-sizing: border-box; padding: 16px 20px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9B2C22" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+            <h2 style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em;">Rebalancing drift</h2>
+          </div>
+          <div style="margin-top: 11px; display: flex; flex-direction: column; gap: 9px;">
+            <sc-for list="{{drift}}" as="d" hint-placeholder-count="2">
+              <div>
+                <div style="display: flex; align-items: baseline; gap: 6px;">
+                  <span style="font-size: 13px; color: #3E3A34; flex-grow: 1;">{{d.name}}</span>
+                  <span class="num" style="font-size: 13px; font-weight: 500;">{{d.actual}}</span>
+                  <span class="num" style="font-size: 11px; color: #9A948A;">/ {{d.target}}</span>
+                  <span class="num" style="font-size: 12px; font-weight: 500; width: 48px; text-align: right; color: {{d.color}};">{{d.delta}}</span>
+                </div>
+                <div style="height: 5px; margin-top: 5px; background: #F0ECE3; border-radius: 3px; overflow: hidden;">
+                  <span style="display: block; height: 100%; border-radius: 3px; width: {{d.bar}}; background: {{d.color}};"></span>
+                </div>
+              </div>
+            </sc-for>
+            <a href="#allocation" style="display: flex; align-items: center; justify-content: center; height: 36px; margin-top: 2px; border: 1px solid #E4E0D7; border-radius: 7px; font-size: 12px; font-weight: 500;">Review rebalancing plan</a>
+          </div>
+        </div>
+
+        <div style="flex-grow: 1; box-sizing: border-box; padding: 16px 20px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px;">
+          <h2 style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em;">Movers today</h2>
+          <div style="margin-top: 10px;">
+            <sc-for list="{{movers}}" as="m" hint-placeholder-count="4">
+              <div style="display: flex; align-items: center; gap: 10px; padding: 6px 0;">
+                <span style="flex-grow: 1; font-size: 13px; color: #3E3A34;">{{m.name}}</span>
+                <span class="num" style="font-size: 12px; color: #7C776D;">{{m.amt}}</span>
+                <span class="num" style="font-size: 13px; font-weight: 500; width: 52px; text-align: right; color: {{m.color}};">{{m.pct}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { period: '1Y' };
+  }
+
+  series() {
+    return {
+      '1M': { from: '19 Aug 2026', twr: '+2.14%', bench: '+1.42%', alpha: '+0.72pp',
+        port:  [100, 100.4, 99.6, 100.9, 101.4, 100.8, 101.7, 102.14],
+        bench: [100, 100.2, 99.4, 100.1, 100.6, 100.2, 100.9, 101.42] },
+      '3M': { from: '19 Jun 2026', twr: '+5.81%', bench: '+4.23%', alpha: '+1.58pp',
+        port:  [100, 101.2, 100.4, 102.3, 103.1, 102.2, 104.4, 105.81],
+        bench: [100, 100.6, 99.7, 101.2, 101.9, 101.1, 102.8, 104.23] },
+      '6M': { from: '19 Mar 2026', twr: '+9.38%', bench: '+7.11%', alpha: '+2.27pp',
+        port:  [100, 101.9, 100.2, 103.4, 105.2, 103.8, 106.9, 109.38],
+        bench: [100, 101.1, 99.5, 102.0, 103.4, 102.3, 105.1, 107.11] },
+      '1Y': { from: '19 Sep 2025', twr: '+18.21%', bench: '+12.74%', alpha: '+5.47pp',
+        port:  [100, 102.4, 99.8, 104.6, 107.2, 105.1, 109.8, 113.4, 111.2, 114.9, 116.3, 118.21],
+        bench: [100, 101.8, 98.9, 102.1, 104.0, 102.8, 105.9, 108.1, 106.4, 109.3, 111.0, 112.74] },
+      '3Y': { from: '19 Sep 2023', twr: '+14.93%', bench: '+11.82%', alpha: '+3.11pp',
+        port:  [100, 106.2, 112.4, 108.9, 118.6, 126.1, 121.4, 132.8, 139.2, 135.6, 145.1, 151.84],
+        bench: [100, 104.8, 109.1, 106.2, 113.8, 119.4, 115.9, 124.1, 129.6, 126.8, 133.2, 139.83] },
+      '5Y': { from: '19 Sep 2021', twr: '+16.08%', bench: '+13.41%', alpha: '+2.67pp',
+        port:  [100, 109.4, 118.2, 112.6, 128.4, 141.2, 134.8, 152.6, 168.1, 161.4, 184.2, 210.94],
+        bench: [100, 107.9, 114.6, 109.8, 122.1, 132.4, 127.2, 141.8, 153.6, 148.2, 166.4, 187.52] },
+      'Max': { from: '12 Jun 2017', twr: '+15.76%', bench: '+11.94%', alpha: '+3.82pp',
+        port:  [100, 112.4, 128.6, 119.2, 146.8, 138.4, 172.1, 204.6, 189.2, 238.4, 276.1, 324.86],
+        bench: [100, 109.8, 121.4, 113.6, 134.2, 127.1, 152.8, 176.4, 164.8, 198.6, 224.2, 253.14] }
+    };
+  }
+
+  path(vals, lo, hi, w, h) {
+    const step = w / (vals.length - 1);
+    return vals.map((v, i) => {
+      const x = (i * step).toFixed(1);
+      const y = (h - ((v - lo) / (hi - lo)) * h).toFixed(1);
+      return (i === 0 ? 'M' : 'L') + x + ',' + y;
+    }).join(' ');
+  }
+
+  renderVals() {
+    const W = 760, H = 190;
+    const key = this.state.period;
+    const s = this.series()[key];
+    const all = s.port.concat(s.bench);
+    const rawLo = Math.min.apply(null, all), rawHi = Math.max.apply(null, all);
+    const pad = (rawHi - rawLo) * 0.12 || 1;
+    const lo = rawLo - pad, hi = rawHi + pad;
+
+    const portPath = this.path(s.port, lo, hi, W, H);
+    const lastY = (H - ((s.port[s.port.length - 1] - lo) / (hi - lo)) * H).toFixed(1);
+    const tick = (f) => (lo + (hi - lo) * f).toFixed(0);
+    const pick = (k) => () => this.setState({ period: k });
+
+    return {
+      stats: { twr: s.twr, bench: s.bench, alpha: s.alpha },
+      chart: {
+        port: portPath,
+        bench: this.path(s.bench, lo, hi, W, H),
+        area: portPath + ' L' + W + ',' + H + ' L0,' + H + ' Z',
+        lastX: W, lastY: lastY, from: s.from
+      },
+      axis: { a: tick(1), b: tick(0.75), c: tick(0.5), d: tick(0.25), e: tick(0.03) },
+      p: {
+        is1M: key === '1M', is3M: key === '3M', is6M: key === '6M', is1Y: key === '1Y',
+        is3Y: key === '3Y', is5Y: key === '5Y', isMax: key === 'Max',
+        set1M: pick('1M'), set3M: pick('3M'), set6M: pick('6M'), set1Y: pick('1Y'),
+        set3Y: pick('3Y'), set5Y: pick('5Y'), setMax: pick('Max')
+      },
+      alloc: [
+        { name: 'Equity — direct',   amt: '₹48.20L', pct: '33.8%', color: '#2D6A4F' },
+        { name: 'Equity — funds',    amt: '₹39.50L', pct: '27.7%', color: '#5B9C7B' },
+        { name: 'EPF & PPF',         amt: '₹21.40L', pct: '15.0%', color: '#3B5E78' },
+        { name: 'Debt funds',        amt: '₹12.80L', pct: '9.0%',  color: '#7B9DB3' },
+        { name: 'FDs & bonds',       amt: '₹9.60L',  pct: '6.7%',  color: '#C8963E' },
+        { name: 'Gold & SGB',        amt: '₹6.20L',  pct: '4.3%',  color: '#A87332' },
+        { name: 'Cash',              amt: '₹4.99L',  pct: '3.5%',  color: '#ACA69A' }
+      ],
+      periods: [
+        { label: '1 month',        port: '+2.14%',  bench: '+1.42%',  excess: '+0.72pp', best: 'Equity — direct' },
+        { label: '6 months',       port: '+9.38%',  bench: '+7.11%',  excess: '+2.27pp', best: 'Equity — funds' },
+        { label: '1 year',         port: '+18.21%', bench: '+12.74%', excess: '+5.47pp', best: 'Equity — direct' },
+        { label: '3 years p.a.',   port: '+14.93%', bench: '+11.82%', excess: '+3.11pp', best: 'Equity — funds' },
+        { label: 'FY 2026–27 YTD', port: '+7.64%',  bench: '+5.12%',  excess: '+2.52pp', best: 'Gold & SGB' }
+      ],
+      drift: [
+        { name: 'Equity', actual: '61.5%', target: '55.0%', delta: '+6.5pp', bar: '78%', color: '#9B2C22' },
+        { name: 'Debt',   actual: '15.7%', target: '22.0%', delta: '−6.3pp', bar: '71%', color: '#C8963E' }
+      ],
+      movers: [
+        { name: 'Tata Motors',   amt: '+₹14,900', pct: '+3.81%', color: '#2D6A4F' },
+        { name: 'HDFC Bank',     amt: '+₹18,400', pct: '+2.44%', color: '#2D6A4F' },
+        { name: 'Reliance Ind.', amt: '+₹5,100',  pct: '+0.62%', color: '#2D6A4F' },
+        { name: 'Infosys',       amt: '−₹6,200',  pct: '−1.12%', color: '#9B2C22' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

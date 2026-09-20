@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Holdings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#F6F4EF;font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#8A6520;text-decoration:none}
+a:hover{color:#5E4415}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.navlink{display:flex;align-items:center;height:44px;padding:0 14px;border-radius:8px;font-size:14px;color:#625E56}
+.navlink:hover{background:#EFEBE2;color:#1C1B18}
+.navlink[aria-current="page"]{background:#1C1B18;color:#F6F4EF}
+.navlink[aria-current="page"]:hover{background:#1C1B18;color:#F6F4EF}
+.hth{font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:#7C776D;padding:0 14px 9px;text-align:right}
+.hcell{padding:12px 14px;font-size:14px;text-align:right;border-bottom:1px solid #F0ECE3}
+.grp{background:#EFEBE2;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#3E3A34;padding:9px 14px;border-top:1px solid #E4E0D7;border-bottom:1px solid #E4E0D7}
+.lot{background:#FBFAF7;font-size:13px;padding:8px 14px;text-align:right;border-bottom:1px solid #F0ECE3}
+.chip{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.04em;padding:2px 7px;border-radius:4px}
+.sortbtn{display:inline-flex;align-items:center;gap:4px;background:none;border:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-transform:inherit;letter-spacing:inherit}
+.sortbtn:hover{color:#1C1B18}
+</style>
+</helmet>
+
+<div style="width: 1440px; height: 1080px; box-sizing: border-box; background: #F6F4EF; color: #1C1B18; display: flex; flex-direction: column;">
+
+  <header style="height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 0 32px; background: #FFFFFF; border-bottom: 1px solid #E4E0D7; display: flex; align-items: center; gap: 28px;">
+    <div style="display: flex; align-items: baseline; gap: 9px;">
+      <span style="font-family: 'Instrument Serif', Georgia, serif; font-size: 25px; letter-spacing: -0.01em;">Ledger</span>
+      <span style="font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #9A948A;">Portfolio</span>
+    </div>
+    <nav style="display: flex; gap: 2px; flex-grow: 1;">
+      <a class="navlink" href="Main.dc.html">Dashboard</a>
+      <a class="navlink" href="Holdings.dc.html" aria-current="page">Holdings</a>
+      <a class="navlink" href="#transactions">Transactions</a>
+      <a class="navlink" href="Analytics.dc.html">Analytics</a>
+      <a class="navlink" href="Tax.dc.html">Tax</a>
+      <a class="navlink" href="#allocation">Allocation</a>
+      <a class="navlink" href="#income">Income</a>
+    </nav>
+    <div style="display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; background: #F2F6F3; border: 1px solid #D5E3DA; border-radius: 999px;">
+      <span style="width: 6px; height: 6px; border-radius: 50%; background: #2D6A4F;"></span>
+      <span class="num" style="font-size: 11px; color: #2D6A4F;">Priced 19 Sep · 23:04</span>
+    </div>
+  </header>
+
+  <div style="flex-grow: 1; box-sizing: border-box; padding: 24px 32px 28px; display: flex; flex-direction: column; gap: 16px; min-height: 0;">
+
+    <!-- Title + controls -->
+    <div style="display: flex; align-items: flex-end; gap: 20px; flex-shrink: 0;">
+      <div style="flex-grow: 1;">
+        <h1 style="margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 30px; font-weight: 400;">Holdings</h1>
+        <p style="margin: 5px 0 0; font-size: 13px; color: #625E56;">41 instruments across 6 accounts · expand a row to see its FIFO tax lots</p>
+      </div>
+      <div style="display: flex; align-items: center; gap: 9px;">
+        <label for="hsearch" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Search holdings</label>
+        <input id="hsearch" type="search" placeholder="Search instrument or ISIN" style="width: 236px; height: 38px; box-sizing: border-box; padding: 0 13px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 8px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; color: #1C1B18;">
+        <label for="hacct" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Filter by account</label>
+        <select id="hacct" style="height: 38px; box-sizing: border-box; padding: 0 11px; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 8px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; color: #1C1B18;">
+          <option>All accounts</option>
+          <option>Zerodha — demat</option>
+          <option>HDFC — savings</option>
+          <option>EPFO</option>
+        </select>
+        <button type="button" style="height: 38px; padding: 0 15px; background: #1C1B18; border: 1px solid #1C1B18; border-radius: 8px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; font-weight: 500; color: #F6F4EF; cursor: pointer;">Add transaction</button>
+      </div>
+    </div>
+
+    <!-- Summary strip -->
+    <div style="display: flex; gap: 1px; background: #E4E0D7; border: 1px solid #E4E0D7; border-radius: 10px; overflow: hidden; flex-shrink: 0;">
+      <sc-for list="{{summary}}" as="s" hint-placeholder-count="5">
+        <div style="flex-grow: 1; box-sizing: border-box; padding: 13px 18px; background: #FFFFFF;">
+          <div style="font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #7C776D;">{{s.label}}</div>
+          <div class="num" style="font-size: 20px; font-weight: 500; margin-top: 5px; color: {{s.color}};">{{s.value}}</div>
+        </div>
+      </sc-for>
+    </div>
+
+    <!-- Table -->
+    <div style="flex-grow: 1; min-height: 0; overflow: hidden; background: #FFFFFF; border: 1px solid #E4E0D7; border-radius: 12px; display: flex; flex-direction: column;">
+      <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+        <thead>
+          <tr>
+            <th class="hth" style="text-align: left; width: 250px;"><button type="button" class="sortbtn">Instrument<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"></path></svg></button></th>
+            <th class="hth" style="width: 92px;">Qty</th>
+            <th class="hth" style="width: 112px;">Avg cost</th>
+            <th class="hth" style="width: 112px;">LTP</th>
+            <th class="hth" style="width: 128px;">Invested</th>
+            <th class="hth" style="width: 132px;"><button type="button" class="sortbtn">Current<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"></path></svg></button></th>
+            <th class="hth" style="width: 138px;">Unrealised</th>
+            <th class="hth" style="width: 86px;">Return</th>
+            <th class="hth" style="width: 82px;">Weight</th>
+            <th class="hth" style="width: 86px; padding-right: 18px;">XIRR</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Expanded group: direct equity -->
+          <tr><td class="grp" colspan="10">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <span style="width: 9px; height: 9px; border-radius: 2px; background: #2D6A4F;"></span>
+              <span style="flex-grow: 1;">Equity — direct · 6 holdings</span>
+              <span class="num" style="text-transform: none; letter-spacing: 0; color: #625E56;">₹41,73,930 invested</span>
+              <span class="num" style="text-transform: none; letter-spacing: 0;">₹48,19,996</span>
+              <span class="num" style="text-transform: none; letter-spacing: 0; color: #2D6A4F; width: 104px; text-align: right;">+₹6,46,066</span>
+              <span class="num" style="text-transform: none; letter-spacing: 0; color: #2D6A4F; width: 74px; text-align: right;">+15.48%</span>
+            </div>
+          </td></tr>
+
+          <!-- HDFC Bank, expanded to lots -->
+          <tr>
+            <td class="hcell" style="text-align: left;">
+              <button type="button" aria-expanded="true" aria-label="Collapse HDFC Bank tax lots" style="display: flex; align-items: center; gap: 9px; background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#7C776D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"></path></svg>
+                <span>
+                  <span style="display: block; font-weight: 500;">HDFC Bank</span>
+                  <span class="num" style="display: block; font-size: 11px; color: #9A948A; margin-top: 2px;">INE040A01034 · NSE</span>
+                </span>
+              </button>
+            </td>
+            <td class="hcell num">640</td>
+            <td class="hcell num" style="color: #625E56;">₹1,285.40</td>
+            <td class="hcell num">₹1,542.80</td>
+            <td class="hcell num" style="color: #625E56;">₹8,22,656</td>
+            <td class="hcell num" style="font-weight: 500;">₹9,87,392</td>
+            <td class="hcell num" style="color: #2D6A4F; font-weight: 500;">+₹1,64,736</td>
+            <td class="hcell num" style="color: #2D6A4F;">+20.02%</td>
+            <td class="hcell num" style="color: #625E56;">6.92%</td>
+            <td class="hcell num" style="padding-right: 18px; color: #2D6A4F;">+14.8%</td>
+          </tr>
+          <tr><td class="lot" colspan="10" style="text-align: left; padding: 0;">
+            <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+              <caption style="text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #7C776D; padding: 9px 14px 6px 36px; background: #FBFAF7;">FIFO tax lots · consumed oldest first on sale</caption>
+              <tbody>
+                <sc-for list="{{lots}}" as="l" hint-placeholder-count="3">
+                  <tr>
+                    <td class="lot" style="text-align: left; width: 250px; padding-left: 36px;">
+                      <span class="num" style="color: #625E56;">{{l.date}}</span>
+                    </td>
+                    <td class="lot num" style="width: 92px;">{{l.qty}}</td>
+                    <td class="lot num" style="width: 112px; color: #625E56;">{{l.cost}}</td>
+                    <td class="lot num" style="width: 112px; color: #9A948A;">—</td>
+                    <td class="lot num" style="width: 128px; color: #625E56;">{{l.invested}}</td>
+                    <td class="lot num" style="width: 132px;">{{l.current}}</td>
+                    <td class="lot num" style="width: 138px; color: #2D6A4F;">{{l.gain}}</td>
+                    <td class="lot" style="width: 86px;"><span class="chip" style="background: {{l.chipBg}}; color: {{l.chipFg}};">{{l.type}}</span></td>
+                    <td class="lot num" colspan="2" style="padding-right: 18px; color: #7C776D;">{{l.held}}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </td></tr>
+
+          <!-- Remaining direct equity -->
+          <sc-for list="{{stocks}}" as="h" hint-placeholder-count="5">
+            <tr>
+              <td class="hcell" style="text-align: left;">
+                <button type="button" aria-expanded="false" aria-label="Expand tax lots" style="display: flex; align-items: center; gap: 9px; background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left;">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#7C776D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7l5 5-5 5"></path></svg>
+                  <span>
+                    <span style="display: block; font-weight: 500;">{{h.name}}</span>
+                    <span class="num" style="display: block; font-size: 11px; color: #9A948A; margin-top: 2px;">{{h.isin}}</span>
+                  </span>
+                </button>
+              </td>
+              <td class="hcell num">{{h.qty}}</td>
+              <td class="hcell num" style="color: #625E56;">{{h.avg}}</td>
+              <td class="hcell num">{{h.ltp}}</td>
+              <td class="hcell num" style="color: #625E56;">{{h.inv}}</td>
+              <td class="hcell num" style="font-weight: 500;">{{h.cur}}</td>
+              <td class="hcell num" style="font-weight: 500; color: {{h.color}};">{{h.pnl}}</td>
+              <td class="hcell num" style="color: {{h.color}};">{{h.ret}}</td>
+              <td class="hcell num" style="color: #625E56;">{{h.wt}}</td>
+              <td class="hcell num" style="padding-right: 18px; color: {{h.color}};">{{h.xirr}}</td>
+            </tr>
+          </sc-for>
+
+          <!-- Collapsed groups -->
+          <sc-for list="{{groups}}" as="g" hint-placeholder-count="6">
+            <tr><td class="grp" colspan="10">
+              <button type="button" aria-expanded="false" style="display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; letter-spacing: inherit; text-transform: inherit;">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#7C776D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7l5 5-5 5"></path></svg>
+                <span style="width: 9px; height: 9px; border-radius: 2px; background: {{g.color}};"></span>
+                <span style="flex-grow: 1; text-align: left;">{{g.name}}</span>
+                <span class="num" style="text-transform: none; letter-spacing: 0; color: #625E56;">{{g.inv}} invested</span>
+                <span class="num" style="text-transform: none; letter-spacing: 0;">{{g.cur}}</span>
+                <span class="num" style="text-transform: none; letter-spacing: 0; color: {{g.color2}}; width: 104px; text-align: right;">{{g.pnl}}</span>
+                <span class="num" style="text-transform: none; letter-spacing: 0; color: {{g.color2}}; width: 74px; text-align: right;">{{g.ret}}</span>
+              </button>
+            </td></tr>
+          </sc-for>
+        </tbody>
+      </table>
+
+      <div style="flex-grow: 1;"></div>
+      <div style="flex-shrink: 0; padding: 13px 18px; border-top: 1px solid #E4E0D7; display: flex; align-items: center; gap: 14px; background: #FBFAF7;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A6520" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        <span style="font-size: 12px; color: #625E56; flex-grow: 1;">Accrual-valued holdings (EPF, PPF, FDs) are marked from their rate schedule, not a market price. Manual marks show their last valuation date.</span>
+        <a href="#reconcile" style="font-size: 12px; font-weight: 500;">Reconcile against statement</a>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      summary: [
+        { label: 'Invested',    value: '₹1,08,40,000', color: '#1C1B18' },
+        { label: 'Current',     value: '₹1,42,68,540', color: '#1C1B18' },
+        { label: 'Unrealised',  value: '+₹34,28,540',  color: '#2D6A4F' },
+        { label: 'Return on cost', value: '+31.63%',   color: '#2D6A4F' },
+        { label: 'Portfolio XIRR', value: '16.42%',    color: '#1C1B18' }
+      ],
+      lots: [
+        { date: '12 Mar 2021', qty: '240', cost: '₹1,102.40', invested: '₹2,64,576', current: '₹3,70,272', gain: '+₹1,05,696', type: 'LTCG', held: '2,017 days', chipBg: '#F2F6F3', chipFg: '#2D6A4F' },
+        { date: '08 Aug 2023', qty: '180', cost: '₹1,318.60', invested: '₹2,37,348', current: '₹2,77,704', gain: '+₹40,356',   type: 'LTCG', held: '1,138 days', chipBg: '#F2F6F3', chipFg: '#2D6A4F' },
+        { date: '22 Apr 2026', qty: '220', cost: '₹1,457.80', invested: '₹3,20,716', current: '₹3,39,416', gain: '+₹18,700',   type: 'STCG', held: '150 days',   chipBg: '#FBF3E8', chipFg: '#8A6520' }
+      ],
+      stocks: [
+        { name: 'Reliance Industries', isin: 'INE002A01018 · NSE', qty: '310', avg: '₹2,412.60', ltp: '₹2,684.50', inv: '₹7,47,906', cur: '₹8,32,195', pnl: '+₹84,289',   ret: '+11.27%', wt: '5.83%', xirr: '+9.4%',  color: '#2D6A4F' },
+        { name: 'Infosys',             isin: 'INE009A01021 · NSE', qty: '480', avg: '₹1,386.20', ltp: '₹1,624.90', inv: '₹6,65,376', cur: '₹7,79,952', pnl: '+₹1,14,576', ret: '+17.22%', wt: '5.47%', xirr: '+12.1%', color: '#2D6A4F' },
+        { name: 'Tata Motors',         isin: 'INE155A01022 · NSE', qty: '900', avg: '₹642.80',   ltp: '₹894.60',   inv: '₹5,78,520', cur: '₹8,05,140', pnl: '+₹2,26,620', ret: '+39.17%', wt: '5.64%', xirr: '+26.3%', color: '#2D6A4F' },
+        { name: 'Asian Paints',        isin: 'INE021A01026 · NSE', qty: '210', avg: '₹3,124.50', ltp: '₹2,886.40', inv: '₹6,56,145', cur: '₹6,06,144', pnl: '−₹50,001',   ret: '−7.62%',  wt: '4.25%', xirr: '−5.1%',  color: '#9B2C22' },
+        { name: 'Larsen & Toubro',     isin: 'INE018A01030 · NSE', qty: '236', avg: '₹2,980.20', ltp: '₹3,428.70', inv: '₹7,03,327', cur: '₹8,09,173', pnl: '+₹1,05,846', ret: '+15.05%', wt: '5.67%', xirr: '+13.2%', color: '#2D6A4F' }
+      ],
+      groups: [
+        { name: 'Equity — funds · 5 holdings', color: '#5B9C7B', inv: '₹28,60,000', cur: '₹39,50,000', pnl: '+₹10,90,000', ret: '+38.11%', color2: '#2D6A4F' },
+        { name: 'EPF & PPF · 2 accounts',      color: '#3B5E78', inv: '₹17,20,000', cur: '₹21,40,000', pnl: '+₹4,20,000',  ret: '+24.42%', color2: '#2D6A4F' },
+        { name: 'Debt funds · 3 holdings',     color: '#7B9DB3', inv: '₹11,90,000', cur: '₹12,80,000', pnl: '+₹90,000',    ret: '+7.56%',  color2: '#2D6A4F' },
+        { name: 'FDs & bonds · 4 holdings',    color: '#C8963E', inv: '₹9,00,000',  cur: '₹9,60,000',  pnl: '+₹60,000',    ret: '+6.67%',  color2: '#2D6A4F' },
+        { name: 'Gold & SGB · 2 holdings',     color: '#A87332', inv: '₹4,80,000',  cur: '₹6,20,000',  pnl: '+₹1,40,000',  ret: '+29.17%', color2: '#2D6A4F' },
+        { name: 'Cash · 2 accounts',           color: '#ACA69A', inv: '₹4,98,544',  cur: '₹4,98,544',  pnl: '₹0',          ret: '0.00%',   color2: '#7C776D' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
