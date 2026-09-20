@@ -253,7 +253,11 @@ git commit -m "feat: project scaffold with Postgres compose and green test run"
 - Consumes: nothing
 - Produces:
   - `money(value) -> Decimal` (2 dp), `quantity(value) -> Decimal` (4 dp), `price(value) -> Decimal` (4 dp), `ZERO: Decimal`
-  - `AccountType`, `AssetClass`, `ValuationMethod`, `TxnType`, `TxnSource` — all `str, Enum`
+  - `AccountType`, `AssetClass`, `ValuationMethod`, `TxnType`, `TxnSource` — all `enum.StrEnum`
+    (Python 3.11+). Not `class X(str, Enum)`: that older idiom makes `str(member)`
+    and f-string interpolation yield `"AssetClass.EQUITY"` rather than `"EQUITY"`,
+    so a member reaching a log line or a query by implicit string conversion
+    writes the member repr instead of the value. Task 6 persists these.
   - `QUANTITY_INCREASING: frozenset[TxnType]`, `QUANTITY_DECREASING: frozenset[TxnType]`
 
 - [ ] **Step 1: Write the failing tests**
@@ -277,7 +281,9 @@ def test_money_quantizes_to_two_places():
 def test_money_rounds_half_up_not_half_even():
     # Python's default ROUND_HALF_EVEN would give 0.02 here; finance wants 0.03.
     assert money(Decimal("0.025")) == Decimal("0.03")
-    assert money(Decimal("0.035")) == Decimal("0.04")
+    # 0.045 -> 0.05 half-up, 0.04 half-even. 0.035 would NOT discriminate:
+    # it gives 0.04 under both, because half-even rounds the odd 3 upward.
+    assert money(Decimal("0.045")) == Decimal("0.05")
 
 
 def test_quantity_keeps_four_places_for_fractional_mf_units():
@@ -294,6 +300,23 @@ def test_accepts_int_str_and_decimal_but_rejects_float():
     assert money(Decimal("5")) == Decimal("5.00")
     with pytest.raises(TypeError, match="float"):
         money(5.0)
+
+
+def test_nan_and_infinity_are_rejected():
+    # "nan" is exactly what str(float("nan")) produces, so it is a
+    # realistic cell value in an imported spreadsheet.
+    for bad in ("NaN", "nan", "Infinity", "-Infinity"):
+        with pytest.raises(ValueError, match="non-finite"):
+            money(bad)
+    with pytest.raises(ValueError, match="non-finite"):
+        money(Decimal("NaN"))
+
+
+def test_a_rejected_nan_cannot_poison_later_arithmetic():
+    # Without the guard this returned Decimal("NaN") and every downstream
+    # sum silently became NaN.
+    with pytest.raises(ValueError):
+        money("nan") + money("1.00")
 
 
 def test_zero_is_a_decimal():
@@ -322,6 +345,17 @@ def test_enums_are_string_valued_for_clean_db_storage():
     assert AssetClass.EQUITY.value == "EQUITY"
     assert AccountType.DEMAT.value == "DEMAT"
     assert ValuationMethod.MARKET_PRICE.value == "MARKET_PRICE"
+
+
+def test_str_and_fstring_yield_the_bare_value_not_the_member_repr():
+    # With `class X(str, Enum)` these yield "AssetClass.EQUITY", which is
+    # how a member ends up written into a log line or a query. StrEnum
+    # gives the bare value, which is what the database should store.
+    assert str(AssetClass.EQUITY) == "EQUITY"
+    assert f"{AccountType.DEMAT}" == "DEMAT"
+    assert "%s" % TxnType.BUY == "BUY"
+    assert AssetClass.EQUITY == "EQUITY"
+    assert isinstance(AssetClass.EQUITY, str)
 
 
 def test_quantity_increasing_and_decreasing_are_disjoint():
@@ -361,6 +395,18 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'ledger.domain'`
 float is rejected at the boundary rather than silently accepted: a float that
 reaches this layer has already lost precision, so converting it would preserve
 an error instead of catching it.
+
+Non-finite values are rejected for the same reason. `Decimal("NaN").quantize()`
+is specified to propagate NaN quietly rather than raise, so without an explicit
+guard a stray "nan" cell from a spreadsheet — which is exactly what
+`str(float("nan"))` produces — would pass this boundary and silently poison
+every sum it later touches.
+
+One precision hazard this layer cannot close: `Decimal(2.675)` built from a
+float already carries the binary error (it is 2.67499...), so it quantizes to
+2.67 where `Decimal("2.675")` gives 2.68. By the time such a value arrives here
+it is a legitimate Decimal and indistinguishable from an exact one. Callers must
+construct Decimals from str or int, never from float.
 """
 
 from decimal import ROUND_HALF_UP, Decimal
@@ -380,9 +426,15 @@ def _to_decimal(value: Numeric) -> Decimal:
             f"float is not accepted in monetary paths (got {value!r}); "
             "pass a str, int or Decimal"
         )
-    if isinstance(value, Decimal):
-        return value
-    return Decimal(value)
+    parsed = value if isinstance(value, Decimal) else Decimal(value)
+    # Covers NaN, sNaN, Infinity and -Infinity in one check. Quantizing NaN
+    # would return NaN without raising; quantizing Infinity raises
+    # InvalidOperation. Rejecting both here makes the boundary consistent.
+    if not parsed.is_finite():
+        raise ValueError(
+            f"non-finite value is not a valid monetary amount (got {value!r})"
+        )
+    return parsed
 
 
 def money(value: Numeric) -> Decimal:
@@ -404,10 +456,10 @@ def price(value: Numeric) -> Decimal:
 
 `backend/src/ledger/domain/enums.py`:
 ```python
-from enum import Enum
+from enum import StrEnum
 
 
-class AccountType(str, Enum):
+class AccountType(StrEnum):
     DEMAT = "DEMAT"
     SAVINGS = "SAVINGS"
     FD = "FD"
@@ -420,7 +472,7 @@ class AccountType(str, Enum):
     OTHER = "OTHER"
 
 
-class AssetClass(str, Enum):
+class AssetClass(StrEnum):
     EQUITY = "EQUITY"
     DEBT = "DEBT"
     HYBRID = "HYBRID"
@@ -430,14 +482,14 @@ class AssetClass(str, Enum):
     ALTERNATIVE = "ALTERNATIVE"
 
 
-class ValuationMethod(str, Enum):
+class ValuationMethod(StrEnum):
     MARKET_PRICE = "MARKET_PRICE"
     ACCRUAL = "ACCRUAL"
     NAV_STATEMENT = "NAV_STATEMENT"
     MANUAL_MARK = "MANUAL_MARK"
 
 
-class TxnType(str, Enum):
+class TxnType(StrEnum):
     BUY = "BUY"
     SELL = "SELL"
     DIVIDEND = "DIVIDEND"
@@ -455,7 +507,7 @@ class TxnType(str, Enum):
     REVALUATION = "REVALUATION"
 
 
-class TxnSource(str, Enum):
+class TxnSource(StrEnum):
     MANUAL = "MANUAL"
     IMPORT = "IMPORT"
     SYSTEM = "SYSTEM"
