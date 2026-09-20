@@ -1,0 +1,73 @@
+"""Corporate action effects on open tax lots.
+
+A split rescales existing lots: total cost and each lot's acquisition date are
+preserved, so the holding period carries over. A bonus issues new shares at zero
+cost whose holding period begins on the ex-date, so it opens a separate lot
+instead of rescaling.
+"""
+
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+
+from ledger.domain.fifo import LotOpen
+from ledger.domain.money import ZERO, money, quantity
+
+
+def _check_ratio(ratio_from: int, ratio_to: int) -> None:
+    if ratio_from <= 0 or ratio_to <= 0:
+        raise ValueError(
+            f"ratio parts must be positive, got {ratio_from}:{ratio_to}"
+        )
+
+
+def apply_split(
+    lots: list[LotOpen] | tuple[LotOpen, ...],
+    ratio_from: int,
+    ratio_to: int,
+) -> tuple[LotOpen, ...]:
+    """Rescale every lot for a split of `ratio_from` old into `ratio_to` new.
+
+    A 1:5 split passes ratio_from=1, ratio_to=5. A 10:1 reverse split passes
+    ratio_from=10, ratio_to=1.
+    """
+    _check_ratio(ratio_from, ratio_to)
+    factor = Decimal(ratio_to) / Decimal(ratio_from)
+
+    return tuple(
+        replace(
+            lot,
+            quantity=quantity(lot.quantity * factor),
+            cost_per_unit=money(lot.cost_per_unit / factor),
+        )
+        for lot in lots
+    )
+
+
+def apply_bonus(
+    lots: list[LotOpen] | tuple[LotOpen, ...],
+    ratio_from: int,
+    ratio_to: int,
+    ex_date: date,
+    new_lot_id: str,
+) -> tuple[LotOpen, ...]:
+    """Add one zero-cost lot for a bonus of `ratio_to` new per `ratio_from` held.
+
+    A 1:1 bonus passes ratio_from=1, ratio_to=1.
+    """
+    _check_ratio(ratio_from, ratio_to)
+
+    held = sum((lot.quantity for lot in lots), ZERO)
+    if held <= ZERO:
+        return tuple(lots)
+
+    bonus_quantity = quantity(held * Decimal(ratio_to) / Decimal(ratio_from))
+
+    return tuple(lots) + (
+        LotOpen(
+            lot_id=new_lot_id,
+            acquired_on=ex_date,
+            quantity=bonus_quantity,
+            cost_per_unit=ZERO,
+        ),
+    )
