@@ -14,6 +14,17 @@ def test_enums_are_string_valued_for_clean_db_storage():
     assert ValuationMethod.MARKET_PRICE.value == "MARKET_PRICE"
 
 
+def test_str_and_fstring_yield_the_bare_value_not_the_member_repr():
+    # With `class X(str, Enum)` these yield "AssetClass.EQUITY", which is
+    # how a member ends up written into a log line or a query. StrEnum
+    # gives the bare value, which is what the database should store.
+    assert str(AssetClass.EQUITY) == "EQUITY"
+    assert f"{AccountType.DEMAT}" == "DEMAT"
+    assert "%s" % TxnType.BUY == "BUY"
+    assert AssetClass.EQUITY == "EQUITY"
+    assert isinstance(AssetClass.EQUITY, str)
+
+
 def test_quantity_increasing_and_decreasing_are_disjoint():
     assert QUANTITY_INCREASING.isdisjoint(QUANTITY_DECREASING)
 

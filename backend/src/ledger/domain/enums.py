@@ -1,7 +1,7 @@
-from enum import Enum
+from enum import StrEnum
 
 
-class AccountType(str, Enum):
+class AccountType(StrEnum):
     DEMAT = "DEMAT"
     SAVINGS = "SAVINGS"
     FD = "FD"
@@ -14,7 +14,7 @@ class AccountType(str, Enum):
     OTHER = "OTHER"
 
 
-class AssetClass(str, Enum):
+class AssetClass(StrEnum):
     EQUITY = "EQUITY"
     DEBT = "DEBT"
     HYBRID = "HYBRID"
@@ -24,14 +24,14 @@ class AssetClass(str, Enum):
     ALTERNATIVE = "ALTERNATIVE"
 
 
-class ValuationMethod(str, Enum):
+class ValuationMethod(StrEnum):
     MARKET_PRICE = "MARKET_PRICE"
     ACCRUAL = "ACCRUAL"
     NAV_STATEMENT = "NAV_STATEMENT"
     MANUAL_MARK = "MANUAL_MARK"
 
 
-class TxnType(str, Enum):
+class TxnType(StrEnum):
     BUY = "BUY"
     SELL = "SELL"
     DIVIDEND = "DIVIDEND"
@@ -49,7 +49,7 @@ class TxnType(str, Enum):
     REVALUATION = "REVALUATION"
 
 
-class TxnSource(str, Enum):
+class TxnSource(StrEnum):
     MANUAL = "MANUAL"
     IMPORT = "IMPORT"
     SYSTEM = "SYSTEM"
