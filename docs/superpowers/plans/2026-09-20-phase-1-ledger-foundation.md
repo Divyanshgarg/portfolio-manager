@@ -1976,7 +1976,10 @@ __all__ = [
 - [ ] **Step 5: Set up Alembic and generate the initial migration**
 
 ```bash
-.venv/bin/alembic init -t async backend/alembic 2>/dev/null || .venv/bin/alembic init backend/alembic
+# Plain init, NOT `-t async`. This codebase is entirely synchronous, and the
+# async template generates an env.py that does not match it. Note that a
+# `-t async ... || ...` fallback would never fire: the async form succeeds.
+.venv/bin/alembic init backend/alembic
 ```
 
 Edit `alembic.ini` — set `script_location = backend/alembic` and leave `sqlalchemy.url` empty (env.py reads it from settings).
