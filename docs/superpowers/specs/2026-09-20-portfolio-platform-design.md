@@ -170,21 +170,38 @@ cash flow, compute sub-period return, compound the sub-period factors.
 
 ### Additional metrics
 
+Return metrics, delivered in **Phase 3**:
+
 - **CAGR** — for single-cash-flow positions.
 - **Absolute return** — total P&L and percentage.
 - **Period returns** — 1M, 3M, 6M, 1Y, 3Y, 5Y, YTD, current FY, custom range,
   since inception. Computed at portfolio, account, asset-class, and holding level.
+- **Rolling returns** — 1Y/3Y rolling windows stepped daily.
+
+Risk metrics, delivered in **Phase 4** (they depend on the benchmark and
+risk-free series being populated, and are read together with allocation):
+
 - **Max drawdown** — peak-to-trough on the daily valuation series.
 - **Volatility** — annualised standard deviation of daily returns.
 - **Sharpe ratio** — excess return over risk-free rate, annualised. Risk-free rate
   is configurable; defaults to the 10-year G-Sec yield stored as a benchmark series.
 - **Beta** — covariance against the chosen benchmark.
-- **Rolling returns** — 1Y/3Y rolling windows stepped daily.
 
 ### Cash as a first-class asset
 
-Uninvested cash in the portfolio counts as a holding at par and is included in
-return denominators. Tools that ignore idle cash systematically overstate returns.
+Cash is modelled as an **Instrument** with `asset_class = CASH` and
+`valuation_method = MARKET_PRICE` at a fixed price of 1.00, held inside a
+`SAVINGS` account. It is not a property of the account. This keeps one uniform
+derivation path — cash balances come from the same ledger replay as every other
+holding, rather than a parallel mechanism.
+
+Consequences, all intended:
+- A buy debits cash and credits the security within the same account, so idle
+  cash is always visible.
+- Uninvested cash is included in return denominators. Tools that exclude idle
+  cash systematically overstate returns.
+- Cash appears in allocation as its own asset class and can carry a target
+  weight like any other.
 
 ## 5. Allocation
 
@@ -388,14 +405,17 @@ derivation, reversing-entry corrections, `recompute` command.
 
 **Phase 2 — Pricing and history.** Price adapters (AMFI, NSE, Yahoo fallback),
 scheduler, historical backfill, `DailyValuation` materialisation, as-of-date
-queries, accrual valuation for FD/PPF/EPF, manual marks.
+queries, accrual valuation for FD/PPF/EPF, manual marks. **Benchmark and
+risk-free series are fetched here** — they are ordinary price series and use the
+same adapter path; Phases 3 and 4 only consume them.
 
 **Phase 3 — Analytics.** XIRR, TWR, CAGR, period returns at every aggregation
-level, per-holding attribution, benchmark series ingestion.
+level, per-holding attribution, TWR-vs-benchmark comparison.
 
 **Phase 4 — Tax, risk, allocation.** Tax rule tables and verification against
-current law, FY capital gains statement, grandfathering, risk metrics, allocation
-vs target, drift and rebalancing, income tracking.
+current law, FY capital gains statement, grandfathering, risk metrics
+(drawdown, volatility, Sharpe, beta), allocation vs target, drift and
+rebalancing, income tracking.
 
 **Phase 5 — Import, backup, polish.** CSV/Excel import wizard with mapping
 profiles and dedupe, reconciliation, nightly backup job, restore drill, retention
