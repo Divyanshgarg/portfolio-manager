@@ -527,7 +527,7 @@ QUANTITY_DECREASING = frozenset(
 - [ ] **Step 5: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/domain -v`
-Expected: all 12 tests PASS
+Expected: all 15 tests PASS
 
 - [ ] **Step 6: Commit**
 
