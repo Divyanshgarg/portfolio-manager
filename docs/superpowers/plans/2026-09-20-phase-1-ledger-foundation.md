@@ -547,7 +547,8 @@ git commit -m "feat: decimal money helpers and domain enumerations"
 **Interfaces:**
 - Consumes: `ledger.domain.money.{money, quantity, ZERO}`
 - Produces:
-  - `LotOpen(lot_id: str, acquired_on: date, quantity: Decimal, cost_per_unit: Decimal)` — frozen dataclass
+  - `LotOpen(lot_id: str, acquired_on: date, quantity: Decimal, total_cost: Decimal)` — frozen dataclass,
+    plus a derived `cost_per_unit` property (see the note below)
   - `Consumption(lot_id: str, quantity: Decimal, cost_basis: Decimal, proceeds: Decimal, realized_gain: Decimal, acquired_on: date, holding_days: int, sell_txn_id: str = "")` — frozen dataclass
   - `MatchResult(consumptions: tuple[Consumption, ...], remaining_lots: tuple[LotOpen, ...])` — frozen dataclass
   - `match_fifo(lots, sell_quantity, sell_price, sell_date, fees=ZERO, sell_txn_id="") -> MatchResult`
@@ -571,15 +572,20 @@ from ledger.domain.fifo import (
     LotOpen,
     match_fifo,
 )
-from ledger.domain.money import ZERO, money, quantity
+from ledger.domain.money import ZERO, money, price, quantity
 
 
 def lot(lot_id, acquired, qty, cost):
+    """Build a lot from a per-unit cost, which is how trades are quoted.
+
+    The lot stores the resulting TOTAL, since that is the invariant a split
+    must preserve.
+    """
     return LotOpen(
         lot_id=lot_id,
         acquired_on=acquired,
         quantity=quantity(qty),
-        cost_per_unit=money(cost),
+        total_cost=money(Decimal(str(qty)) * Decimal(str(cost))),
     )
 
 
@@ -606,7 +612,8 @@ def test_partial_consumption_leaves_a_shortened_lot():
     assert len(r.remaining_lots) == 1
     assert r.remaining_lots[0].lot_id == "L1"
     assert r.remaining_lots[0].quantity == quantity("60")
-    assert r.remaining_lots[0].cost_per_unit == money("1000")
+    assert r.remaining_lots[0].total_cost == money("60000")
+    assert r.remaining_lots[0].cost_per_unit == price("1000")
 
 
 def test_consumes_oldest_first_across_lots():
@@ -720,7 +727,7 @@ def test_total_cost_is_conserved_across_a_partial_sale():
     r = match_fifo(lots, quantity("40"), money("1500"), date(2026, 3, 12))
 
     consumed = sum((c.cost_basis for c in r.consumptions), ZERO)
-    left = sum((x.quantity * x.cost_per_unit for x in r.remaining_lots), ZERO)
+    left = sum((x.total_cost for x in r.remaining_lots), ZERO)
     assert consumed + left == money("100000")
 ```
 
@@ -747,7 +754,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
-from ledger.domain.money import ZERO, money, quantity
+from ledger.domain.money import ZERO, money, price, quantity
 
 
 class InsufficientQuantity(Exception):
@@ -756,10 +763,26 @@ class InsufficientQuantity(Exception):
 
 @dataclass(frozen=True, slots=True)
 class LotOpen:
+    """A lot stores its TOTAL cost, never its cost per unit.
+
+    Cost per unit cannot be the stored value. Quantizing it to 2dp loses money
+    on any split whose ratio does not divide evenly, and the loss compounds:
+    three successive splits (1:3, 1:7, 1:11) of a 100-unit lot at Rs 10/unit
+    drift by Rs 76 -- 7.6% of the lot. Total cost is invariant under a split by
+    definition, so storing it makes the whole class of error unrepresentable.
+    """
+
     lot_id: str
     acquired_on: date
     quantity: Decimal
-    cost_per_unit: Decimal
+    total_cost: Decimal
+
+    @property
+    def cost_per_unit(self) -> Decimal:
+        """Derived, for display and reporting only. Never the source of truth."""
+        if self.quantity == ZERO:
+            return ZERO
+        return price(self.total_cost / self.quantity)
 
 
 @dataclass(frozen=True, slots=True)
@@ -821,7 +844,13 @@ def match_fifo(
         outstanding = quantity(outstanding - take)
 
         share = money(net_proceeds * take / sell_quantity)
-        cost_basis = money(take * lot.cost_per_unit)
+        # Allocate cost from the lot's total, then subtract exactly what was
+        # taken. Consumed + remaining therefore always equals the original
+        # total cost, with no per-unit rounding to leak a paisa.
+        cost_basis = (
+            lot.total_cost if take == lot.quantity
+            else money(lot.total_cost * take / lot.quantity)
+        )
 
         consumptions.append(
             Consumption(
@@ -839,7 +868,13 @@ def match_fifo(
 
         left = quantity(lot.quantity - take)
         if left > ZERO:
-            remaining.append(replace(lot, quantity=left))
+            remaining.append(
+                replace(
+                    lot,
+                    quantity=left,
+                    total_cost=money(lot.total_cost - cost_basis),
+                )
+            )
 
     residual = money(net_proceeds - allocated)
     if residual != ZERO:
@@ -927,31 +962,60 @@ git commit -m "feat: FIFO tax-lot matching with exact fee allocation"
 `backend/tests/domain/test_corporate_actions.py`:
 ```python
 from datetime import date
+from decimal import Decimal
+
+import pytest
 
 from ledger.domain.corporate_actions import apply_bonus, apply_split
 from ledger.domain.fifo import LotOpen
-from ledger.domain.money import ZERO, money, quantity
+from ledger.domain.money import ZERO, money, price, quantity
 
 
 def lot(lot_id, acquired, qty, cost):
-    return LotOpen(lot_id, acquired, quantity(qty), money(cost))
+    """`cost` is per unit, as trades are quoted; the lot stores the total."""
+    return LotOpen(
+        lot_id, acquired, quantity(qty),
+        money(Decimal(str(qty)) * Decimal(str(cost))),
+    )
 
 
-def test_split_multiplies_quantity_and_divides_cost():
+def test_split_multiplies_quantity_and_leaves_total_cost_alone():
     lots = [lot("L1", date(2021, 3, 12), "100", "1000")]
     out = apply_split(lots, ratio_from=1, ratio_to=5)
 
     assert out[0].quantity == quantity("500")
-    assert out[0].cost_per_unit == money("200")
+    assert out[0].total_cost == money("100000")
+    assert out[0].cost_per_unit == price("200")
 
 
-def test_split_preserves_total_cost():
+@pytest.mark.parametrize(
+    "ratio_from,ratio_to",
+    [(1, 5), (1, 3), (2, 3), (2, 7), (1, 1000), (10, 1), (1, 1)],
+)
+def test_split_preserves_total_cost_for_any_ratio(ratio_from, ratio_to):
+    """Ratios that do NOT divide evenly are the point of this test.
+
+    The earlier version only used 1:5, which divides to exactly 200.00, so it
+    could not fail. Under the old cost-per-unit model 1:3 lost a rupee, 2:7
+    lost 1.50, and the error compounded across successive splits. Storing the
+    total makes the split arithmetic quantity-only, so cost cannot move.
+    """
     lots = [lot("L1", date(2021, 3, 12), "100", "1000")]
-    before = sum((x.quantity * x.cost_per_unit for x in lots), ZERO)
-    out = apply_split(lots, ratio_from=1, ratio_to=5)
-    after = sum((x.quantity * x.cost_per_unit for x in out), ZERO)
+    before = sum((x.total_cost for x in lots), ZERO)
+    out = apply_split(lots, ratio_from=ratio_from, ratio_to=ratio_to)
+    after = sum((x.total_cost for x in out), ZERO)
 
-    assert money(before) == money(after)
+    assert after == before
+
+
+def test_repeated_splits_do_not_accumulate_cost_drift():
+    """Three successive awkward splits drifted Rs 76 under the old model."""
+    lots = [lot("L1", date(2021, 3, 12), "100", "10")]
+    for rf, rt in ((1, 3), (1, 7), (1, 11)):
+        lots = apply_split(lots, ratio_from=rf, ratio_to=rt)
+
+    assert sum((x.total_cost for x in lots), ZERO) == money("1000")
+    assert lots[0].quantity == quantity("23100")
 
 
 def test_split_preserves_acquisition_dates_so_holding_period_carries_over():
@@ -970,7 +1034,8 @@ def test_split_applies_to_every_lot():
     out = apply_split(lots, ratio_from=1, ratio_to=2)
 
     assert [x.quantity for x in out] == [quantity("200"), quantity("100")]
-    assert [x.cost_per_unit for x in out] == [money("500"), money("700")]
+    assert [x.total_cost for x in out] == [money("100000"), money("70000")]
+    assert [x.cost_per_unit for x in out] == [price("500"), price("700")]
 
 
 def test_reverse_split_works_too():
@@ -978,7 +1043,8 @@ def test_reverse_split_works_too():
     out = apply_split(lots, ratio_from=10, ratio_to=1)
 
     assert out[0].quantity == quantity("10")
-    assert out[0].cost_per_unit == money("100")
+    assert out[0].total_cost == money("1000")
+    assert out[0].cost_per_unit == price("100")
 
 
 def test_bonus_adds_a_new_zero_cost_lot_dated_on_the_ex_date():
@@ -988,6 +1054,7 @@ def test_bonus_adds_a_new_zero_cost_lot_dated_on_the_ex_date():
     assert len(out) == 2
     bonus = [x for x in out if x.lot_id == "B1"][0]
     assert bonus.quantity == quantity("100")
+    assert bonus.total_cost == ZERO
     assert bonus.cost_per_unit == ZERO
     assert bonus.acquired_on == date(2026, 5, 20)
 
@@ -998,17 +1065,17 @@ def test_bonus_leaves_the_original_lots_untouched():
 
     original = [x for x in out if x.lot_id == "L1"][0]
     assert original.quantity == quantity("100")
-    assert original.cost_per_unit == money("1000")
+    assert original.total_cost == money("100000")
     assert original.acquired_on == date(2021, 3, 12)
 
 
 def test_bonus_does_not_change_total_cost():
     lots = [lot("L1", date(2021, 3, 12), "100", "1000")]
-    before = sum((x.quantity * x.cost_per_unit for x in lots), ZERO)
+    before = sum((x.total_cost for x in lots), ZERO)
     out = apply_bonus(lots, 1, 2, date(2026, 5, 20), new_lot_id="B1")
-    after = sum((x.quantity * x.cost_per_unit for x in out), ZERO)
+    after = sum((x.total_cost for x in out), ZERO)
 
-    assert money(before) == money(after)
+    assert after == before
 
 
 def test_bonus_ratio_two_for_one_across_multiple_lots():
@@ -1027,8 +1094,6 @@ def test_empty_lots_produce_no_bonus_lot():
 
 
 def test_invalid_ratios_are_rejected():
-    import pytest
-
     lots = [lot("L1", date(2021, 3, 12), "100", "1000")]
     with pytest.raises(ValueError, match="positive"):
         apply_split(lots, ratio_from=0, ratio_to=5)
@@ -1081,12 +1146,11 @@ def apply_split(
     _check_ratio(ratio_from, ratio_to)
     factor = Decimal(ratio_to) / Decimal(ratio_from)
 
+    # Only the quantity changes. A split does not alter what was paid, so
+    # total_cost is carried through untouched and cost conservation is exact
+    # for every ratio -- including ones that do not divide evenly.
     return tuple(
-        replace(
-            lot,
-            quantity=quantity(lot.quantity * factor),
-            cost_per_unit=money(lot.cost_per_unit / factor),
-        )
+        replace(lot, quantity=quantity(lot.quantity * factor))
         for lot in lots
     )
 
@@ -1115,7 +1179,7 @@ def apply_bonus(
             lot_id=new_lot_id,
             acquired_on=ex_date,
             quantity=bonus_quantity,
-            cost_per_unit=ZERO,
+            total_cost=ZERO,
         ),
     )
 ```
@@ -1123,7 +1187,7 @@ def apply_bonus(
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/domain/test_corporate_actions.py -v`
-Expected: all 11 tests PASS
+Expected: all 17 tests PASS
 
 - [ ] **Step 5: Commit**
 
@@ -1145,7 +1209,7 @@ git commit -m "feat: split and bonus lot adjustment with correct holding-period 
 - Produces:
   - `LedgerEvent(txn_id, txn_type, trade_date, account_id, instrument_id, quantity, price, fees, ratio_from, ratio_to, reverses_txn_id)` — frozen dataclass; `ratio_*` and `reverses_txn_id` default to `None`
   - `Position(account_id, instrument_id, quantity, cost_basis, lots)` — frozen dataclass
-  - `LotRecord(lot_id, account_id, instrument_id, acquired_on, original_quantity, remaining_quantity, cost_per_unit)` — frozen dataclass
+  - `LotRecord(lot_id, account_id, instrument_id, acquired_on, original_quantity, remaining_quantity, total_cost)` — frozen dataclass
   - `ReplayResult(positions: tuple[Position, ...], consumptions: tuple[Consumption, ...], lots: tuple[LotRecord, ...])` — frozen dataclass
   - `effective_events(events) -> tuple[LedgerEvent, ...]`
   - `replay(events, as_of: date | None = None) -> ReplayResult`
@@ -1343,11 +1407,21 @@ def test_lots_include_fully_closed_ones():
     assert r.lots[0].remaining_quantity == ZERO
 
 
-def test_lot_cost_per_unit_folds_in_the_purchase_fee():
+def test_lot_total_cost_folds_in_the_purchase_fee():
     r = replay([ev("T1", TxnType.BUY, date(2021, 3, 12), "100", "1000", fees="500")])
 
-    # 100 units at 1000 plus 500 fees = 100500 total, so 1005.00 per unit.
-    assert r.lots[0].cost_per_unit == money("1005.00")
+    # 100 units at 1000 plus 500 fees = 100500 total. Computed without any
+    # division, so it is exact regardless of how awkward the quantity is.
+    assert r.lots[0].total_cost == money("100500.00")
+
+
+def test_lot_total_cost_is_exact_even_when_it_does_not_divide_by_quantity():
+    # 3 units at 1000 plus 1 rupee of fees = 3001.00, not divisible by 3.
+    # A per-unit model rounded this to 1000.33 x 3 = 3000.99, losing a paisa
+    # at the moment the lot was created.
+    r = replay([ev("T1", TxnType.BUY, date(2021, 3, 12), "3", "1000", fees="1")])
+
+    assert r.lots[0].total_cost == money("3001.00")
 
 
 def test_partially_consumed_lot_reports_original_and_remaining():
@@ -1421,7 +1495,7 @@ class LotRecord:
     acquired_on: date
     original_quantity: Decimal
     remaining_quantity: Decimal
-    cost_per_unit: Decimal
+    total_cost: Decimal
 
 
 @dataclass(frozen=True, slots=True)
@@ -1469,14 +1543,14 @@ def replay(
         if e.txn_type in QUANTITY_INCREASING:
             if e.quantity <= ZERO:
                 continue
-            unit_cost = money(
-                (e.quantity * e.price + e.fees) / e.quantity
-            )
+            # Total cost is exact: no division, so nothing to round away.
+            # Deriving a per-unit cost here would reintroduce the drift the
+            # total_cost model exists to eliminate.
             lot = LotOpen(
                 lot_id=e.txn_id,
                 acquired_on=e.trade_date,
                 quantity=quantity(e.quantity),
-                cost_per_unit=unit_cost,
+                total_cost=money(e.quantity * e.price + e.fees),
             )
             lots.append(lot)
             opened[e.txn_id] = (e.account_id, e.instrument_id, lot)
@@ -1518,9 +1592,7 @@ def replay(
                 account_id=account_id,
                 instrument_id=instrument_id,
                 quantity=quantity(held),
-                cost_basis=money(
-                    sum((x.quantity * x.cost_per_unit for x in lots), ZERO)
-                ),
+                cost_basis=money(sum((x.total_cost for x in lots), ZERO)),
                 lots=tuple(lots),
             )
         )
@@ -1537,7 +1609,7 @@ def replay(
             acquired_on=lot.acquired_on,
             original_quantity=lot.quantity,
             remaining_quantity=remaining_by_lot.get(lot_id, ZERO),
-            cost_per_unit=lot.cost_per_unit,
+            total_cost=lot.total_cost,
         )
         for lot_id, (account_id, instrument_id, lot) in sorted(opened.items())
     )
@@ -2771,7 +2843,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from ledger.domain.enums import TxnType
-from ledger.domain.money import ZERO, money
+from ledger.domain.money import ZERO, price
 from ledger.domain.replay import LedgerEvent, replay
 from ledger.models import LotConsumption, TaxLot
 from ledger.repositories.transactions import TransactionRepository
@@ -2833,8 +2905,14 @@ class RecomputeService:
                     acquired_on=lot.acquired_on,
                     original_quantity=lot.original_quantity,
                     remaining_quantity=lot.remaining_quantity,
-                    cost_per_unit=lot.cost_per_unit,
-                    total_cost=money(lot.original_quantity * lot.cost_per_unit),
+                    # cost_per_unit is persisted for reporting convenience
+                    # only; total_cost is the authoritative figure.
+                    cost_per_unit=(
+                        price(lot.total_cost / lot.original_quantity)
+                        if lot.original_quantity > ZERO
+                        else ZERO
+                    ),
+                    total_cost=lot.total_cost,
                     is_closed=lot.remaining_quantity <= ZERO,
                 )
             )
