@@ -3042,12 +3042,16 @@ def test_cost_per_unit_rounds_to_four_places_when_it_does_not_divide(seeded):
     assert lot.cost_per_unit == Decimal("100.3433")
 
 
-def test_a_cash_event_with_no_instrument_is_skipped_not_crashed_on(seeded):
-    """ledger_events filters NULL-instrument rows; LedgerEvent requires one.
+def test_a_cash_event_with_no_instrument_produces_no_lot(seeded):
+    """A cash-only row must not become a lot, and must not break the rebuild.
 
-    Removing that filter survived mutation testing because no test booked a
-    cash-only event. Without it the row is coerced to an empty instrument id
-    and silently opens a bogus lot bucket.
+    Note on what this does NOT prove: removing the NULL-instrument filter in
+    ledger_events() still passes. A cash type is in neither quantity set, so it
+    falls through replay's no-quantity path and never opens a lot whatever its
+    instrument id. The filter is therefore defensive rather than load-bearing
+    today -- it would only matter if a quantity-moving type ever carried a NULL
+    instrument, which no write path produces. The behaviour asserted here is
+    still worth pinning; the mutation simply is not observable with valid data.
     """
     svc = LedgerService(seeded)
     buy(svc, date(2021, 3, 12), "240", "1102.40")
@@ -3250,7 +3254,7 @@ class RecomputeService:
                 txn_type=TxnType(r.txn_type),
                 trade_date=r.trade_date,
                 account_id=r.account_id,
-                instrument_id=r.instrument_id or "",
+                instrument_id=r.instrument_id,
                 quantity=Decimal(r.quantity),
                 price=Decimal(r.price),
                 fees=Decimal(r.fees),
