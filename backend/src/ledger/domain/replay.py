@@ -189,6 +189,7 @@ def replay(
                 acquired_on=e.trade_date,
                 quantity=quantity(e.quantity),
                 total_cost=money(e.quantity * e.price + e.fees),
+                opened_at=e.created_at,
             )
             lots.append(lot)
             opened[e.txn_id] = (e.account_id, e.instrument_id, lot)

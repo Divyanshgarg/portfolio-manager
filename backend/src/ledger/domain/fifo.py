@@ -9,10 +9,14 @@ term belongs to the tax engine (Phase 4), which owns the effective-dated rules.
 """
 
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from ledger.domain.money import ZERO, money, price, quantity
+
+# Sorts before any real timestamp, so lots with no recorded open time keep
+# their previous lot-id ordering rather than jumping ahead of dated ones.
+_NO_TIMESTAMP = datetime.min.replace(tzinfo=timezone.utc)
 
 
 class InsufficientQuantity(Exception):
@@ -34,6 +38,11 @@ class LotOpen:
     acquired_on: date
     quantity: Decimal
     total_cost: Decimal
+    # When the opening transaction was written. An acquisition DATE carries no
+    # time of day, so two lots bought the same day would otherwise be ordered
+    # by lot id -- a uuid4 in production, which decides at random which lot a
+    # later sale consumes, and therefore decides a realized gain.
+    opened_at: datetime | None = None
 
     @property
     def cost_per_unit(self) -> Decimal:
@@ -79,7 +88,10 @@ def match_fifo(
     if sell_quantity <= ZERO:
         raise ValueError(f"sell_quantity must be positive, got {sell_quantity}")
 
-    ordered = sorted(lots, key=lambda x: (x.acquired_on, x.lot_id))
+    ordered = sorted(
+        lots,
+        key=lambda x: (x.acquired_on, x.opened_at or _NO_TIMESTAMP, x.lot_id),
+    )
     available = sum((x.quantity for x in ordered), ZERO)
     if available < sell_quantity:
         raise InsufficientQuantity(

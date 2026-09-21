@@ -434,26 +434,23 @@ def test_created_at_breaks_ties_within_a_rank():
     from datetime import datetime, timezone
 
     early = LedgerEvent(
-        "zzz", TxnType.BUY, date(2026, 1, 5), "A", "X",
+        "zzz", TxnType.BUY, date(2026, 1, 5), "ACC1", "HDFCBANK",
         quantity("10"), money("100"), ZERO,
         created_at=datetime(2026, 1, 5, 9, 0, tzinfo=timezone.utc),
     )
     late = LedgerEvent(
-        "aaa", TxnType.BUY, date(2026, 1, 5), "A", "X",
+        "aaa", TxnType.BUY, date(2026, 1, 5), "ACC1", "HDFCBANK",
         quantity("10"), money("200"), ZERO,
         created_at=datetime(2026, 1, 5, 15, 0, tzinfo=timezone.utc),
     )
-    # Same account/instrument as the two buys above -- ev() defaults to
-    # ACC1/HDFCBANK, which would put this sell on a disjoint, empty book and
-    # raise InsufficientQuantity regardless of the tie-break under test.
-    sell = LedgerEvent(
-        "sell", TxnType.SELL, date(2026, 6, 1), "A", "X",
-        quantity("10"), money("300"), ZERO,
-    )
+    sell = ev("sell", TxnType.SELL, date(2026, 6, 1), "10", "300")
 
     r = replay([late, early, sell])
 
-    # The 9am lot is consumed, not the alphabetically-first id.
+    # The 9am lot is consumed, not the alphabetically-first id. This only
+    # holds because opened_at reaches match_fifo via LotOpen: ordering events
+    # in replay is not enough, since lot selection happens later and compares
+    # lots, not events.
     assert r.consumptions[0].lot_id == "zzz"
     assert r.consumptions[0].cost_basis == money("1000.00")
 

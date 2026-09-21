@@ -139,6 +139,26 @@ def test_every_consumption_reports_gain_consistent_with_its_own_proceeds():
     assert last.realized_gain == money(last.proceeds - last.cost_basis)
 
 
+def test_open_time_outranks_lot_id_for_same_date_lots():
+    """Lot ids are uuid4 in production, so the id tiebreak alone is random.
+
+    Two lots bought on one day must be consumed in the order they were
+    actually opened, because that choice decides the realized gain.
+    """
+    from datetime import datetime, timezone
+
+    day = date(2022, 5, 10)
+    late = LotOpen("aaa", day, quantity("10"), money("2000"),
+                   opened_at=datetime(2022, 5, 10, 15, 0, tzinfo=timezone.utc))
+    early = LotOpen("zzz", day, quantity("10"), money("1000"),
+                    opened_at=datetime(2022, 5, 10, 9, 0, tzinfo=timezone.utc))
+
+    r = match_fifo([late, early], quantity("10"), money("300"), date(2026, 1, 1))
+
+    assert r.consumptions[0].lot_id == "zzz"
+    assert r.consumptions[0].cost_basis == money("1000.00")
+
+
 def test_same_date_lots_consume_by_lot_id_whatever_the_input_order():
     """The (acquired_on, lot_id) sort makes same-day lots deterministic.
 
