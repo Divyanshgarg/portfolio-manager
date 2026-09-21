@@ -2064,11 +2064,17 @@ git commit -m "feat: ledger schema with NUMERIC money columns and append-only tr
 
 `backend/tests/conftest.py`:
 ```python
+import pathlib
+
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import text
 
-from ledger.db import SessionLocal, engine
-from ledger.models import Account, Base, Instrument
+from ledger.db import SessionLocal
+from ledger.models import Account, Instrument
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 TABLES = [
     "lot_consumptions", "tax_lots", "transactions",
@@ -2078,7 +2084,17 @@ TABLES = [
 
 @pytest.fixture(scope="session", autouse=True)
 def schema():
-    Base.metadata.create_all(engine)
+    """Migrate with Alembic rather than Base.metadata.create_all.
+
+    create_all cannot represent the append-only trigger: it is raw DDL inside a
+    migration with no ORM-metadata equivalent. On a fresh database create_all
+    would therefore build the tables WITHOUT the trigger, and the immutability
+    tests would be exercising a schema that differs from the one that ships.
+    The same gap widens for any future migration that alters a column or adds a
+    constraint. Running the migrations makes a green suite a statement about the
+    real schema.
+    """
+    command.upgrade(Config(str(REPO_ROOT / "alembic.ini")), "head")
     yield
 
 
@@ -2159,6 +2175,35 @@ def test_list_for_replay_filters_by_instrument(seeded):
     seeded.commit()
 
     assert [t.id for t in repo.list_for_replay(instrument_id="INFY")] == ["T2"]
+
+
+def test_list_active_excludes_inactive_accounts_and_orders_by_name(seeded):
+    from ledger.models import Account
+    from ledger.repositories.accounts import AccountRepository
+
+    repo = AccountRepository(seeded)
+    repo.add(Account(id="ACC3", name="Zerodha", institution="Zerodha",
+                     account_type="DEMAT", currency="INR", is_active=True))
+    repo.add(Account(id="ACC2", name="Axis savings", institution="Axis Bank",
+                     account_type="SAVINGS", currency="INR", is_active=True))
+    repo.add(Account(id="ACC9", name="Closed demat", institution="Old broker",
+                     account_type="DEMAT", currency="INR", is_active=False))
+    seeded.commit()
+
+    names = [a.name for a in repo.list_active()]
+    assert "Closed demat" not in names
+    assert names == sorted(names), "list_active must order by name"
+    assert {"Axis savings", "Zerodha"} <= set(names)
+
+
+def test_by_isin_finds_an_instrument_and_returns_none_when_absent(seeded):
+    from ledger.repositories.instruments import InstrumentRepository
+
+    repo = InstrumentRepository(seeded)
+
+    found = repo.by_isin("INE040A01034")
+    assert found is not None and found.id == "HDFCBANK"
+    assert repo.by_isin("INE999999999") is None
 
 
 def test_external_ref_dedupe_check(seeded):
@@ -2264,7 +2309,7 @@ class InstrumentRepository:
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/repositories -v`
-Expected: all 4 tests PASS
+Expected: all 6 tests PASS
 
 - [ ] **Step 5: Commit**
 
