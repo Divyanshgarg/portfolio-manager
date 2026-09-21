@@ -7,7 +7,7 @@ is what makes `recompute` safe to run at any time.
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from ledger.domain.corporate_actions import apply_bonus, apply_split
@@ -29,6 +29,9 @@ class LedgerEvent:
     ratio_from: int | None = None
     ratio_to: int | None = None
     reverses_txn_id: str | None = None
+    # When the row was written. Used only to break same-day ties; see
+    # _same_day_rank below for why ordering within a day needs help.
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +78,39 @@ def effective_events(
     )
 
 
+# A trade date carries no time of day, so two events on one date need a rule.
+# Transaction ids are uuid4, so ordering by id alone decides it at random:
+# measured over 500 trials, a same-day buy-then-sell raised InsufficientQuantity
+# 52% of the time, and FIFO picked the cheaper of two same-day lots 50% of the
+# time -- making a realized gain, and therefore a tax figure, a coin flip.
+#
+# Events are therefore ranked by what they do to a holding. Anything that opens
+# a lot is processed before anything that consumes one, so an intraday round
+# trip works rather than failing on a holding that exists by day's end. This
+# does not change which lots FIFO consumes when the seller already held stock:
+# FIFO takes the oldest lot either way.
+#
+# `created_at` then breaks ties within a rank. Each booking is its own database
+# transaction, so it reflects true insertion order for anything booked one at a
+# time. It does NOT help a batch import that inserts many rows in one
+# transaction -- `func.now()` is transaction-start time, so those rows share a
+# timestamp and fall back to the random id. Ordering two same-day buys from
+# such an import remains arbitrary; closing that needs a monotonic sequence
+# column, which is deliberately out of scope here.
+_NO_TIMESTAMP = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _same_day_rank(txn_type: TxnType) -> int:
+    """Order events within one trade date by their effect on a holding."""
+    if txn_type in (TxnType.SPLIT, TxnType.BONUS):
+        return 1  # rescales or adds to whatever is held by then
+    if txn_type in QUANTITY_INCREASING:
+        return 0  # opens a lot
+    if txn_type in QUANTITY_DECREASING:
+        return 2  # consumes one
+    return 3  # cash flow, moves no quantity
+
+
 def replay(
     events: list[LedgerEvent] | tuple[LedgerEvent, ...],
     as_of: date | None = None,
@@ -84,7 +120,15 @@ def replay(
     if as_of is not None:
         live = tuple(e for e in live if e.trade_date <= as_of)
 
-    ordered = sorted(live, key=lambda e: (e.trade_date, e.txn_id))
+    ordered = sorted(
+        live,
+        key=lambda e: (
+            e.trade_date,
+            _same_day_rank(e.txn_type),
+            e.created_at or _NO_TIMESTAMP,
+            e.txn_id,
+        ),
+    )
 
     books: dict[tuple[str, str], list[LotOpen]] = {}
     consumptions: list[Consumption] = []

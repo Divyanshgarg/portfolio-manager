@@ -47,6 +47,7 @@ class RecomputeService:
                 ratio_from=r.ratio_from,
                 ratio_to=r.ratio_to,
                 reverses_txn_id=r.reverses_txn_id,
+                created_at=r.created_at,
             )
             for r in rows
             if r.instrument_id is not None

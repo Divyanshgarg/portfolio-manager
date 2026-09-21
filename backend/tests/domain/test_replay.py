@@ -386,6 +386,78 @@ def test_bonus_adds_a_new_lot_record_with_zero_cost():
     assert bonus_lot.remaining_quantity == quantity("100")
 
 
+def test_a_same_day_buy_and_sell_works_in_either_input_order():
+    """Transaction ids are uuid4, so an id tiebreak decides this at random.
+
+    Measured before the rank ordering: 52% of same-day buy-then-sell pairs
+    raised InsufficientQuantity, which killed the whole rebuild because an
+    unscoped recompute replays every instrument in one call.
+    """
+    buy = ev("zzz-buy", TxnType.BUY, date(2026, 1, 5), "100", "1000")
+    sell = ev("aaa-sell", TxnType.SELL, date(2026, 1, 5), "40", "1500")
+
+    for ordering in ([buy, sell], [sell, buy]):
+        r = replay(ordering)
+        assert r.positions[0].quantity == quantity("60")
+        assert r.consumptions[0].quantity == quantity("40")
+
+
+def test_a_split_on_the_same_day_as_a_buy_applies_to_that_buy():
+    """A corporate action ranks after anything that opens a lot."""
+    r = replay([
+        ev("zzz-split", TxnType.SPLIT, date(2026, 1, 5), ratio_from=1, ratio_to=2),
+        ev("aaa-buy", TxnType.BUY, date(2026, 1, 5), "100", "1000"),
+    ])
+
+    assert r.positions[0].quantity == quantity("200")
+    assert r.lots[0].total_cost == money("100000.00")
+
+
+def test_a_same_day_sale_still_takes_the_oldest_lot_first():
+    """Ranking buys ahead of sells must not disturb FIFO across dates.
+
+    The seller already held stock, so the pre-existing lot is consumed
+    whichever order the same-day events arrive in.
+    """
+    r = replay([
+        ev("old", TxnType.BUY, date(2020, 1, 1), "50", "100"),
+        ev("zzz-sell", TxnType.SELL, date(2026, 5, 1), "40", "500"),
+        ev("aaa-buy", TxnType.BUY, date(2026, 5, 1), "100", "600"),
+    ])
+
+    assert r.consumptions[0].lot_id == "old"
+    assert r.consumptions[0].cost_basis == money("4000.00")
+
+
+def test_created_at_breaks_ties_within_a_rank():
+    """Two same-day buys order by insertion time, not by random id."""
+    from datetime import datetime, timezone
+
+    early = LedgerEvent(
+        "zzz", TxnType.BUY, date(2026, 1, 5), "A", "X",
+        quantity("10"), money("100"), ZERO,
+        created_at=datetime(2026, 1, 5, 9, 0, tzinfo=timezone.utc),
+    )
+    late = LedgerEvent(
+        "aaa", TxnType.BUY, date(2026, 1, 5), "A", "X",
+        quantity("10"), money("200"), ZERO,
+        created_at=datetime(2026, 1, 5, 15, 0, tzinfo=timezone.utc),
+    )
+    # Same account/instrument as the two buys above -- ev() defaults to
+    # ACC1/HDFCBANK, which would put this sell on a disjoint, empty book and
+    # raise InsufficientQuantity regardless of the tie-break under test.
+    sell = LedgerEvent(
+        "sell", TxnType.SELL, date(2026, 6, 1), "A", "X",
+        quantity("10"), money("300"), ZERO,
+    )
+
+    r = replay([late, early, sell])
+
+    # The 9am lot is consumed, not the alphabetically-first id.
+    assert r.consumptions[0].lot_id == "zzz"
+    assert r.consumptions[0].cost_basis == money("1000.00")
+
+
 from hypothesis import given, settings as hyp_settings
 from hypothesis import strategies as st
 

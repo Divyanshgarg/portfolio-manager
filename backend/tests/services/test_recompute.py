@@ -62,6 +62,29 @@ def test_cost_per_unit_rounds_to_four_places_when_it_does_not_divide(seeded):
     assert lot.cost_per_unit == Decimal("100.3433")
 
 
+def test_a_same_day_buy_and_sell_rebuilds_rather_than_crashing(seeded):
+    """The end-to-end form of the ordering defect.
+
+    Both bookings return fine; the failure only appeared at rebuild, and an
+    unscoped rebuild replays every instrument in one call, so one bad pair
+    took the entire portfolio view down.
+    """
+    svc = LedgerService(seeded)
+    buy(svc, date(2026, 1, 5), "100", "1000")
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.SELL,
+             trade_date=date(2026, 1, 5), quantity=Decimal("40"),
+             price=Decimal("1500"))
+    seeded.commit()
+
+    report = RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    assert report.lots_written == 1
+    assert report.consumptions_written == 1
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.remaining_quantity == Decimal("60.0000")
+
+
 def test_a_cash_event_with_no_instrument_produces_no_lot(seeded):
     """A cash-only row must not become a lot, and must not break the rebuild.
 
