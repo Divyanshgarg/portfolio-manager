@@ -65,13 +65,13 @@ def test_cost_per_unit_rounds_to_four_places_when_it_does_not_divide(seeded):
 def test_a_cash_event_with_no_instrument_produces_no_lot(seeded):
     """A cash-only row must not become a lot, and must not break the rebuild.
 
-    Note on what this does NOT prove: removing the NULL-instrument filter in
-    ledger_events() still passes. A cash type is in neither quantity set, so it
-    falls through replay's no-quantity path and never opens a lot whatever its
-    instrument id. The filter is therefore defensive rather than load-bearing
-    today -- it would only matter if a quantity-moving type ever carried a NULL
-    instrument, which no write path produces. The behaviour asserted here is
-    still worth pinning; the mutation simply is not observable with valid data.
+    ledger_events() filters NULL-instrument rows because LedgerEvent's
+    instrument_id is non-optional and replay keys its working book on
+    (account_id, instrument_id). books.setdefault runs for EVERY event
+    regardless of type, so without the filter a None instrument id reaches
+    that key and the closing sorted(books.items()) raises TypeError comparing
+    None against a string. The filter is therefore load-bearing: it prevents a
+    crash rather than a miscount, and this test fails against its removal.
     """
     svc = LedgerService(seeded)
     buy(svc, date(2021, 3, 12), "240", "1102.40")

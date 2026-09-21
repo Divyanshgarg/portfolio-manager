@@ -104,15 +104,15 @@ def replay(
             # would report an original of 200 rather than 300, with its cost
             # understated to match. Lots fully closed before the split have left
             # books[key] entirely and correctly keep their pre-split figures.
+            still_open = {x.lot_id for x in books[key]}
             for lot_id, (acct, inst, original) in list(opened.items()):
-                if (acct, inst) != key:
+                if (acct, inst) != key or lot_id not in still_open:
                     continue
-                if any(x.lot_id == lot_id for x in books[key]):
-                    opened[lot_id] = (
-                        acct,
-                        inst,
-                        apply_split([original], e.ratio_from, e.ratio_to)[0],
-                    )
+                opened[lot_id] = (
+                    acct,
+                    inst,
+                    apply_split([original], e.ratio_from, e.ratio_to)[0],
+                )
 
         elif e.txn_type is TxnType.BONUS:
             books[key] = list(
