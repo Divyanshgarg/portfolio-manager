@@ -7,7 +7,7 @@ instead of rescaling.
 """
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from ledger.domain.fifo import LotOpen
@@ -49,6 +49,7 @@ def apply_bonus(
     ratio_to: int,
     ex_date: date,
     new_lot_id: str,
+    opened_at: datetime | None = None,
 ) -> tuple[LotOpen, ...]:
     """Add one zero-cost lot for a bonus of `ratio_to` new per `ratio_from` held.
 
@@ -68,5 +69,10 @@ def apply_bonus(
             acquired_on=ex_date,
             quantity=bonus_quantity,
             total_cost=ZERO,
+            # Dated so it sorts after the holding it derives from. A bonus
+            # issued on the same day as a buy must be consumed after it, not
+            # before -- it is zero-cost, so consuming it first would realize
+            # the largest possible gain.
+            opened_at=opened_at,
         ),
     )

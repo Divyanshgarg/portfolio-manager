@@ -14,9 +14,12 @@ from decimal import Decimal
 
 from ledger.domain.money import ZERO, money, price, quantity
 
-# Sorts before any real timestamp, so lots with no recorded open time keep
-# their previous lot-id ordering rather than jumping ahead of dated ones.
-_NO_TIMESTAMP = datetime.min.replace(tzinfo=timezone.utc)
+# Sorts AFTER any real timestamp. A lot with no recorded open time has no
+# claim to being the earliest of its date, and datetime.min would give it one
+# unconditionally -- lot_id would never get a say. That mattered: a bonus lot
+# is zero-cost, so letting it jump ahead of the buy it derives from made a
+# later sale realize the maximum possible gain.
+_NO_TIMESTAMP = datetime.max.replace(tzinfo=timezone.utc)
 
 
 class InsufficientQuantity(Exception):

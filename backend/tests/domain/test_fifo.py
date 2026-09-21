@@ -159,6 +159,25 @@ def test_open_time_outranks_lot_id_for_same_date_lots():
     assert r.consumptions[0].cost_basis == money("1000.00")
 
 
+def test_an_undated_lot_sorts_after_a_dated_one_on_the_same_date():
+    """An undated lot has no claim to being the earliest of its date.
+
+    A datetime.min sentinel gave it one unconditionally, so lot_id never got
+    a say and an undated lot always jumped ahead.
+    """
+    from datetime import datetime, timezone
+
+    day = date(2022, 5, 10)
+    dated = LotOpen("aaa", day, quantity("10"), money("2000"),
+                    opened_at=datetime(2022, 5, 10, 15, 0, tzinfo=timezone.utc))
+    undated = LotOpen("zzz", day, quantity("10"), money("1000"))
+
+    r = match_fifo([undated, dated], quantity("10"), money("300"), date(2026, 1, 1))
+
+    assert r.consumptions[0].lot_id == "aaa"
+    assert r.consumptions[0].cost_basis == money("2000.00")
+
+
 def test_same_date_lots_consume_by_lot_id_whatever_the_input_order():
     """The (acquired_on, lot_id) sort makes same-day lots deterministic.
 

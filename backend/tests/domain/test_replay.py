@@ -455,6 +455,30 @@ def test_created_at_breaks_ties_within_a_rank():
     assert r.consumptions[0].cost_basis == money("1000.00")
 
 
+def test_a_same_day_bonus_is_consumed_after_the_buy_it_derives_from():
+    """A bonus lot is zero-cost, so consuming it first maximises the gain.
+
+    With the bonus lot undated and the sentinel sorting first, a later sale
+    took the bonus lot and realized 150000 instead of the correct 50000.
+    """
+    from datetime import datetime, timezone
+
+    at = datetime(2026, 1, 5, 10, 0, tzinfo=timezone.utc)
+    r = replay([
+        LedgerEvent("buy", TxnType.BUY, date(2026, 1, 5), "ACC1", "HDFCBANK",
+                    quantity("100"), money("1000"), ZERO, created_at=at),
+        LedgerEvent("bon", TxnType.BONUS, date(2026, 1, 5), "ACC1", "HDFCBANK",
+                    quantity("0"), money("0"), ZERO, ratio_from=1, ratio_to=1,
+                    created_at=datetime(2026, 1, 5, 11, 0, tzinfo=timezone.utc)),
+        ev("sell", TxnType.SELL, date(2026, 6, 1), "100", "1500"),
+    ])
+
+    c = r.consumptions[0]
+    assert c.lot_id == "buy"
+    assert c.cost_basis == money("100000.00")
+    assert c.realized_gain == money("50000.00")
+
+
 from hypothesis import given, settings as hyp_settings
 from hypothesis import strategies as st
 

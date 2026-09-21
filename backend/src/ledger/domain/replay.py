@@ -161,7 +161,12 @@ def replay(
         elif e.txn_type is TxnType.BONUS:
             books[key] = list(
                 apply_bonus(
-                    lots, e.ratio_from, e.ratio_to, e.trade_date, new_lot_id=e.txn_id
+                    lots,
+                    e.ratio_from,
+                    e.ratio_to,
+                    e.trade_date,
+                    new_lot_id=e.txn_id,
+                    opened_at=e.created_at,
                 )
             )
             # A bonus leaves existing lots untouched and adds exactly one new
