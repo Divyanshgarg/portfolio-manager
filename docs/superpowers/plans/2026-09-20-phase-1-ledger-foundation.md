@@ -3460,14 +3460,33 @@ def test_create_and_list_a_transaction(client):
     assert len(listing.json()) == 1
 
 
-def test_amounts_serialize_as_strings_not_floats(client):
+def test_money_crosses_the_wire_as_a_json_string_not_a_number(client):
+    """Assert the raw wire text, not the parsed body.
+
+    json.loads gives a str either way once the value is already quoted, so a
+    parsed-value check cannot distinguish a quoted string from a bare number
+    -- and a bare number is what every client would read back as a float,
+    reintroducing exactly the imprecision the schema exists to prevent. This
+    pins the contract regardless of which mechanism produces it.
+    """
+    import re
+
     client.post("/transactions", json={
         "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "BUY",
         "trade_date": "2021-03-12", "quantity": "240", "price": "1102.40",
     })
-    body = client.get("/transactions").json()[0]
-    for field in ("quantity", "price", "gross_amount", "net_amount"):
-        assert isinstance(body[field], str), field
+    raw = client.get("/transactions").text
+
+    for field, value in (
+        ("quantity", "240.0000"),
+        ("price", "1102.4000"),
+        ("gross_amount", "264576.00"),
+        ("net_amount", "264576.00"),
+    ):
+        quoted = rf'"{field}"\s*:\s*"{re.escape(value)}"'
+        bare = rf'"{field}"\s*:\s*-?[0-9]'
+        assert re.search(quoted, raw), f"{field} not a quoted string in: {raw[:200]}"
+        assert not re.search(bare, raw), f"{field} emitted as a bare number"
 
 
 def test_a_transaction_cannot_be_deleted(client):
@@ -3492,6 +3511,37 @@ def test_reverse_endpoint_creates_a_mirror_row(client):
     assert rev.status_code == 201, rev.text
     assert rev.json()["reverses_txn_id"] == txn_id
     assert len(client.get("/transactions").json()) == 2
+
+
+def test_a_duplicate_external_ref_is_rejected_with_409(client):
+    body = {
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": "10", "price": "100",
+        "external_ref": "zer:abc123",
+    }
+    assert client.post("/transactions", json=body).status_code == 201
+    second = client.post("/transactions", json=body)
+    assert second.status_code == 409
+    assert "zer:abc123" in second.json()["detail"]
+
+
+def test_reversing_an_unknown_transaction_returns_404(client):
+    r = client.post("/transactions/no-such-id/reverse", json={"reason": "x"})
+    assert r.status_code == 404
+
+
+def test_reversing_the_same_transaction_twice_returns_409(client):
+    created = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": "10", "price": "100",
+    })
+    txn_id = created.json()["id"]
+
+    first = client.post(f"/transactions/{txn_id}/reverse", json={"reason": "wrong qty"})
+    assert first.status_code == 201
+
+    second = client.post(f"/transactions/{txn_id}/reverse", json={"reason": "again"})
+    assert second.status_code == 409
 
 
 def test_validation_error_on_bad_payload(client):
@@ -3863,7 +3913,7 @@ is the correct answer for an append-only ledger — the test asserts this.
 - [ ] **Step 5: Run the API tests**
 
 Run: `.venv/bin/pytest backend/tests/api -v`
-Expected: all 12 tests PASS
+Expected: all 15 tests PASS
 
 - [ ] **Step 6: Run the entire suite and confirm it is green**
 
