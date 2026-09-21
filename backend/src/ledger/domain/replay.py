@@ -97,11 +97,22 @@ def replay(
 
         if e.txn_type is TxnType.SPLIT:
             books[key] = list(apply_split(lots, e.ratio_from, e.ratio_to))
-            # A split rescales lots in place, so the recorded originals are now
-            # stale. Lots already closed keep their pre-split figures, which is
-            # correct — they were sold before the split happened.
-            for lot in books[key]:
-                opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
+            # Rescale the RECORDED ORIGINALS by the same factor. Reading them
+            # back out of books[key] would be wrong: a lot already partly sold
+            # is shrunk there, so its "original" would silently become its
+            # post-sale remainder -- a lot bought 150, sold 50, then split 1:2
+            # would report an original of 200 rather than 300, with its cost
+            # understated to match. Lots fully closed before the split have left
+            # books[key] entirely and correctly keep their pre-split figures.
+            for lot_id, (acct, inst, original) in list(opened.items()):
+                if (acct, inst) != key:
+                    continue
+                if any(x.lot_id == lot_id for x in books[key]):
+                    opened[lot_id] = (
+                        acct,
+                        inst,
+                        apply_split([original], e.ratio_from, e.ratio_to)[0],
+                    )
 
         elif e.txn_type is TxnType.BONUS:
             books[key] = list(
@@ -109,8 +120,13 @@ def replay(
                     lots, e.ratio_from, e.ratio_to, e.trade_date, new_lot_id=e.txn_id
                 )
             )
+            # A bonus leaves existing lots untouched and adds exactly one new
+            # one, so only the new lot needs registering. Resyncing every lot
+            # here would overwrite an already-partly-sold lot's original with
+            # its remainder, for the same reason as the split branch above.
             for lot in books[key]:
-                opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
+                if lot.lot_id not in opened:
+                    opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
 
         # SPLIT and BONUS are checked above, ahead of QUANTITY_INCREASING: BONUS
         # is a member of that frozenset (it does increase quantity), but its own

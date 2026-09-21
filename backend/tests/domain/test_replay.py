@@ -203,6 +203,55 @@ def test_lot_total_cost_is_exact_even_when_it_does_not_divide_by_quantity():
     assert r.lots[0].total_cost == money("3001.00")
 
 
+def test_a_partly_sold_lot_keeps_its_true_original_across_a_split():
+    """The original is rescaled by the split factor, not re-read from the book.
+
+    A lot already partly sold is shrunk in the working book, so taking the
+    "original" from there records the post-sale remainder instead: bought 150,
+    sold 50, split 1:2 reported an original of 200 rather than 300, with the
+    cost understated to match.
+    """
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "150", "1050.50"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "50", "1200"),
+        ev("T3", TxnType.SPLIT, date(2023, 1, 1), ratio_from=1, ratio_to=2),
+    ])
+    lot = [x for x in r.lots if x.lot_id == "T1"][0]
+
+    assert lot.original_quantity == quantity("300")
+    assert lot.total_cost == money("157575.00")
+    assert lot.remaining_quantity == quantity("200")
+
+
+def test_a_partly_sold_lot_keeps_its_true_original_across_a_bonus():
+    """A bonus adds a lot; it must not restate the existing one's original."""
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "150", "1050.50"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "50", "1200"),
+        ev("T3", TxnType.BONUS, date(2023, 1, 1), ratio_from=1, ratio_to=1),
+    ])
+    original = [x for x in r.lots if x.lot_id == "T1"][0]
+    bonus = [x for x in r.lots if x.lot_id == "T3"][0]
+
+    assert original.original_quantity == quantity("150")
+    assert original.total_cost == money("157575.00")
+    assert bonus.total_cost == ZERO
+
+
+def test_quantity_is_conserved_across_a_sale_then_a_corporate_action():
+    """consumed + remaining must reconcile to the recorded original."""
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "150", "1050.50"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "50", "1200"),
+        ev("T3", TxnType.SPLIT, date(2023, 1, 1), ratio_from=1, ratio_to=2),
+    ])
+    lot = [x for x in r.lots if x.lot_id == "T1"][0]
+    consumed = sum((c.quantity for c in r.consumptions), ZERO)
+
+    # The sale happened pre-split, so its 50 units are 100 post-split units.
+    assert consumed * 2 + lot.remaining_quantity == lot.original_quantity
+
+
 def test_partially_consumed_lot_reports_original_and_remaining():
     r = replay([
         ev("T1", TxnType.BUY, date(2021, 3, 12), "240", "1102.40"),

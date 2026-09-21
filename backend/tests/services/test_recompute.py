@@ -28,6 +28,62 @@ def test_rebuild_writes_one_lot_per_buy(seeded):
     assert seeded.scalar(select(func.count()).select_from(TaxLot)) == 2
 
 
+def test_cost_per_unit_is_derived_from_total_cost_not_copied(seeded):
+    """cost_per_unit is persisted for reporting; total_cost is authoritative.
+
+    Setting cost_per_unit = total_cost survived mutation testing because no
+    test asserted it. Includes a cost that does not divide evenly, to pin the
+    4dp rounding rather than only the tidy case.
+    """
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    seeded.commit()
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.total_cost == Decimal("264576.00")
+    assert lot.cost_per_unit == Decimal("1102.4000")
+    assert lot.cost_per_unit != lot.total_cost
+
+
+def test_cost_per_unit_rounds_to_four_places_when_it_does_not_divide(seeded):
+    svc = LedgerService(seeded)
+    # 3 units at 100.01 plus 1.00 of fees = 301.03, which is not divisible by 3.
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+             trade_date=date(2021, 3, 12), quantity=Decimal("3"),
+             price=Decimal("100.01"), fees=Decimal("1"))
+    seeded.commit()
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.total_cost == Decimal("301.03")
+    assert lot.cost_per_unit == Decimal("100.3433")
+
+
+def test_a_cash_event_with_no_instrument_is_skipped_not_crashed_on(seeded):
+    """ledger_events filters NULL-instrument rows; LedgerEvent requires one.
+
+    Removing that filter survived mutation testing because no test booked a
+    cash-only event. Without it the row is coerced to an empty instrument id
+    and silently opens a bogus lot bucket.
+    """
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    svc.book(account_id="ACC1", instrument_id=None, txn_type=TxnType.INTEREST,
+             trade_date=date(2021, 6, 1), quantity=Decimal("0"),
+             price=Decimal("0"), amount=Decimal("50"))
+    seeded.commit()
+
+    report = RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    assert report.lots_written == 1
+    assert seeded.scalar(select(func.count()).select_from(TaxLot)) == 1
+    assert seeded.scalar(select(TaxLot)).instrument_id == "HDFCBANK"
+
+
 def test_rebuild_records_fifo_consumptions_for_a_sale(seeded):
     svc = LedgerService(seeded)
     buy(svc, date(2021, 3, 12), "240", "1102.40")
