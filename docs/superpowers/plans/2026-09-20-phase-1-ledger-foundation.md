@@ -3544,6 +3544,102 @@ def test_reversing_the_same_transaction_twice_returns_409(client):
     assert second.status_code == 409
 
 
+def test_a_dividend_can_be_booked_with_its_actual_amount(client):
+    """Without `amount` the API cannot express a cash event's real value.
+
+    A dividend has no quantity and no price, so gross would otherwise be
+    derived as zero and the figure would have to be faked through
+    quantity x price.
+    """
+    r = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "DIVIDEND",
+        "trade_date": "2026-06-01", "quantity": "0", "price": "0",
+        "amount": "5000", "taxes": "500",
+    })
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["gross_amount"] == "5000.00"
+    assert body["net_amount"] == "4500.00"
+
+
+def test_money_sent_as_a_bare_json_number_is_rejected(client):
+    """Responses send money quoted; requests must too.
+
+    An unquoted JSON number is parsed as a float. A value a human typed
+    survives, but a client that computes `qty * price` first can send
+    19.999999999999996 and have it stored as an exact Decimal.
+    """
+    r = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": 240.5, "price": "1102.40",
+    })
+    assert r.status_code == 422
+    assert "quoted JSON string" in r.text
+
+
+def test_an_integer_amount_is_still_accepted(client):
+    """Integers carry no fractional imprecision, so they are not rejected."""
+    r = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": 240, "price": "1102.40",
+    })
+    assert r.status_code == 201, r.text
+    assert r.json()["quantity"] == "240.0000"
+
+
+def test_an_unknown_account_is_a_client_error_not_a_server_error(client):
+    r = client.post("/transactions", json={
+        "account_id": "NOPE", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": "10", "price": "100",
+    })
+    assert r.status_code == 400
+    assert "NOPE" in r.json()["detail"]
+
+
+def test_an_unknown_instrument_is_a_client_error_not_a_server_error(client):
+    r = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "NOPE", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": "10", "price": "100",
+    })
+    assert r.status_code == 400
+    assert "NOPE" in r.json()["detail"]
+
+
+def test_reversing_a_reversing_entry_is_a_conflict_not_a_server_error(client):
+    created = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": "10", "price": "100",
+    })
+    mirror = client.post(
+        f"/transactions/{created.json()['id']}/reverse", json={"reason": "wrong qty"}
+    )
+    assert mirror.status_code == 201
+
+    again = client.post(
+        f"/transactions/{mirror.json()['id']}/reverse", json={"reason": "undo"}
+    )
+    assert again.status_code == 409
+    assert "reversing entry" in again.json()["detail"]
+
+
+def test_list_transactions_filters_by_instrument_id(client):
+    """The filter had no test at all, so ignoring it survived mutation."""
+    client.post("/instruments", json={
+        "id": "INFY", "name": "Infosys", "asset_class": "EQUITY",
+        "valuation_method": "MARKET_PRICE", "isin": "INE009A01021",
+    })
+    for iid, qty in (("HDFCBANK", "10"), ("INFY", "5")):
+        client.post("/transactions", json={
+            "account_id": "ACC1", "instrument_id": iid, "txn_type": "BUY",
+            "trade_date": "2021-03-12", "quantity": qty, "price": "100",
+        })
+
+    filtered = client.get("/transactions?instrument_id=INFY").json()
+    assert len(filtered) == 1
+    assert filtered[0]["instrument_id"] == "INFY"
+    assert len(client.get("/transactions").json()) == 2
+
+
 def test_validation_error_on_bad_payload(client):
     r = client.post("/transactions", json={"account_id": "ACC1"})
     assert r.status_code == 422
@@ -3706,13 +3802,36 @@ from ledger.domain.enums import AccountType, AssetClass, TxnType, ValuationMetho
 
 `backend/src/ledger/api/routers/__init__.py`: empty file.
 
+`backend/src/ledger/api/deps.py`:
+```python
+"""Shared FastAPI dependencies.
+
+`get_session` lives here rather than inside a feature router, so the accounts
+and instruments routers do not import the transactions module purely for
+database plumbing.
+"""
+
+from collections.abc import Iterator
+
+from sqlalchemy.orm import Session
+
+from ledger.db import SessionLocal
+
+
+def get_session() -> Iterator[Session]:
+    with SessionLocal() as session:
+        yield session
+```
+
 `backend/src/ledger/api/routers/transactions.py`:
 ```python
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from ledger.api.deps import get_session
 from ledger.api.schemas import ReverseRequest, TransactionCreate, TransactionOut
-from ledger.db import SessionLocal
+from ledger.repositories.accounts import AccountRepository
+from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.transactions import TransactionRepository
 from ledger.services.ledger_service import (
     AlreadyReversed,
@@ -3724,11 +3843,6 @@ from ledger.services.ledger_service import (
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 
-def get_session() -> Session:
-    with SessionLocal() as session:
-        yield session
-
-
 @router.get("", response_model=list[TransactionOut])
 def list_transactions(
     instrument_id: str | None = None, session: Session = Depends(get_session)
@@ -3738,6 +3852,22 @@ def list_transactions(
 
 @router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
 def create_transaction(body: TransactionCreate, session: Session = Depends(get_session)):
+    # Check the referenced rows exist before booking. Without this the insert
+    # fails on a foreign key and surfaces as a 500, which reads as a server
+    # fault rather than the client error it is.
+    if AccountRepository(session).get(body.account_id) is None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, f"unknown account_id {body.account_id!r}"
+        )
+    if (
+        body.instrument_id is not None
+        and InstrumentRepository(session).get(body.instrument_id) is None
+    ):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"unknown instrument_id {body.instrument_id!r}",
+        )
+
     svc = LedgerService(session)
     try:
         txn = svc.book(
@@ -3749,6 +3879,7 @@ def create_transaction(body: TransactionCreate, session: Session = Depends(get_s
             price=body.price,
             fees=body.fees,
             taxes=body.taxes,
+            amount=body.amount,
             notes=body.notes,
             external_ref=body.external_ref,
             ratio_from=body.ratio_from,
@@ -3756,6 +3887,9 @@ def create_transaction(body: TransactionCreate, session: Session = Depends(get_s
         )
     except DuplicateExternalRef as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except ValueError as exc:
+        # money() rejects a non-finite value. That is bad input, not a fault.
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     session.commit()
     return txn
 
@@ -3786,6 +3920,11 @@ def reverse_transaction(
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except AlreadyReversed as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except ValueError as exc:
+        # Raised when the target is itself a reversing entry. Reversing a
+        # reversal never restores the original, so it is a client error --
+        # unmapped it would surface as an opaque 500.
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     session.commit()
     return mirror
 ```
@@ -3795,7 +3934,7 @@ def reverse_transaction(
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from ledger.api.routers.transactions import get_session
+from ledger.api.deps import get_session
 from ledger.api.schemas import AccountCreate, AccountOut
 from ledger.models import Account
 from ledger.repositories.accounts import AccountRepository
@@ -3841,7 +3980,7 @@ def create_account(body: AccountCreate, session: Session = Depends(get_session))
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from ledger.api.routers.transactions import get_session
+from ledger.api.deps import get_session
 from ledger.api.schemas import InstrumentCreate, InstrumentOut
 from ledger.models import Instrument
 from ledger.repositories.instruments import InstrumentRepository
@@ -3913,7 +4052,7 @@ is the correct answer for an append-only ledger — the test asserts this.
 - [ ] **Step 5: Run the API tests**
 
 Run: `.venv/bin/pytest backend/tests/api -v`
-Expected: all 15 tests PASS
+Expected: all 22 tests PASS
 
 - [ ] **Step 6: Run the entire suite and confirm it is green**
 
