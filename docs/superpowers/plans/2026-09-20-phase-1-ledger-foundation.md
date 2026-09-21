@@ -3699,10 +3699,34 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'ledger.api'`
 ```python
 from datetime import date
 from decimal import Decimal
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, field_serializer
+from pydantic import BaseModel, BeforeValidator, ConfigDict, field_serializer
 
-from ledger.domain.enums import TxnType
+from ledger.domain.enums import AccountType, AssetClass, TxnType, ValuationMethod
+
+
+def _reject_bare_float(v: object) -> object:
+    """Ingress guard: money must arrive quoted (or as a bare integer).
+
+    Responses already send money quoted, as a JSON string, so requests must
+    too. An unquoted JSON number is parsed by Starlette as a Python float. A
+    value a human typed by hand tends to survive round-tripping through a
+    float, but a client that computes `qty * price` first can produce
+    something like 19.999999999999996, which would then be stored as an
+    exact Decimal -- silently defeating the precision guarantee this schema
+    exists to provide. Plain integers are exempt: they carry no fractional
+    part and so no binary-float imprecision to smuggle through.
+    """
+    if isinstance(v, float):
+        raise ValueError(
+            "money must be sent as a quoted JSON string (or a bare integer), "
+            "not a bare JSON number"
+        )
+    return v
+
+
+Money = Annotated[Decimal, BeforeValidator(_reject_bare_float)]
 
 
 class TransactionCreate(BaseModel):
@@ -3710,10 +3734,11 @@ class TransactionCreate(BaseModel):
     instrument_id: str | None = None
     txn_type: TxnType
     trade_date: date
-    quantity: Decimal
-    price: Decimal
-    fees: Decimal = Decimal("0")
-    taxes: Decimal = Decimal("0")
+    quantity: Money
+    price: Money
+    fees: Money = Decimal("0")
+    taxes: Money = Decimal("0")
+    amount: Money | None = None
     notes: str | None = None
     external_ref: str | None = None
     ratio_from: int | None = None
@@ -3791,11 +3816,6 @@ class InstrumentOut(BaseModel):
     name: str
     asset_class: str
     valuation_method: str
-```
-
-Update the import at the top of `schemas.py` to bring in the extra enums:
-```python
-from ledger.domain.enums import AccountType, AssetClass, TxnType, ValuationMethod
 ```
 
 - [ ] **Step 4: Implement the routers and app**
