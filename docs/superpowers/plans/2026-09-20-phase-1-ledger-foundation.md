@@ -258,7 +258,8 @@ git commit -m "feat: project scaffold with Postgres compose and green test run"
     and f-string interpolation yield `"AssetClass.EQUITY"` rather than `"EQUITY"`,
     so a member reaching a log line or a query by implicit string conversion
     writes the member repr instead of the value. Task 6 persists these.
-  - `QUANTITY_INCREASING: frozenset[TxnType]`, `QUANTITY_DECREASING: frozenset[TxnType]`
+  - `QUANTITY_INCREASING: frozenset[TxnType]`, `QUANTITY_DECREASING: frozenset[TxnType]`,
+    `RECEIPTS: frozenset[TxnType]` (money moving toward the investor: fees net out)
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -334,6 +335,7 @@ def test_sum_of_money_is_exact():
 from ledger.domain.enums import (
     QUANTITY_DECREASING,
     QUANTITY_INCREASING,
+    RECEIPTS,
     AccountType,
     AssetClass,
     TxnType,
@@ -377,6 +379,18 @@ def test_cash_flow_types_move_no_quantity():
 def test_split_is_neither_since_it_rescales_existing_lots():
     assert TxnType.SPLIT not in QUANTITY_INCREASING
     assert TxnType.SPLIT not in QUANTITY_DECREASING
+
+
+def test_receipts_covers_sales_and_cash_inflows():
+    """Fees reduce what arrives on a receipt, rather than adding to an outlay.
+
+    A dividend with TDS withheld pays out LESS than the gross, exactly as a
+    sale nets brokerage out of its proceeds.
+    """
+    for t in (TxnType.SELL, TxnType.DIVIDEND, TxnType.INTEREST, TxnType.WITHDRAWAL):
+        assert t in RECEIPTS, t
+    for t in (TxnType.BUY, TxnType.CONTRIBUTION, TxnType.BONUS):
+        assert t not in RECEIPTS, t
 ```
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -521,6 +535,14 @@ QUANTITY_INCREASING = frozenset(
 
 QUANTITY_DECREASING = frozenset(
     {TxnType.SELL, TxnType.MERGER_OUT, TxnType.TRANSFER_OUT}
+)
+
+# Types where money moves TOWARD the investor. Fees and taxes reduce what
+# actually arrives -- brokerage on a sale, TDS on a dividend -- so they are
+# netted OUT of the gross rather than added to it. Everything else is money
+# leaving, where a fee increases the outlay.
+RECEIPTS = QUANTITY_DECREASING | frozenset(
+    {TxnType.DIVIDEND, TxnType.INTEREST, TxnType.WITHDRAWAL}
 )
 ```
 
@@ -2058,7 +2080,7 @@ git commit -m "feat: ledger schema with NUMERIC money columns and append-only tr
 - Produces:
   - `AccountRepository(session)` — `.add(account)`, `.get(id)`, `.list_active()`
   - `InstrumentRepository(session)` — `.add(instrument)`, `.get(id)`, `.by_isin(isin)`
-  - `TransactionRepository(session)` — `.add(txn)`, `.get(id)`, `.list_for_replay(instrument_id=None)`, `.exists_external_ref(ref)`
+  - `TransactionRepository(session)` — `.add(txn)`, `.get(id)`, `.list_for_replay(instrument_id=None)`, `.exists_external_ref(ref)`, `.find_reversal_of(txn_id)`, `.list_transacted_account_ids(instrument_id, on_or_before)`
 
 - [ ] **Step 1: Write the fixtures and the failing test**
 
@@ -2196,6 +2218,46 @@ def test_list_active_excludes_inactive_accounts_and_orders_by_name(seeded):
     assert {"Axis savings", "Zerodha"} <= set(names)
 
 
+def test_find_reversal_of_returns_the_reversing_entry_id_or_none(seeded):
+    repo = TransactionRepository(seeded)
+    original = txn("T1", date(2021, 3, 12), "240", "1102.40")
+    repo.add(original)
+    seeded.commit()
+    assert repo.find_reversal_of("T1") is None
+
+    mirror = txn("T2", date(2021, 3, 12), "240", "1102.40")
+    mirror.reverses_txn_id = "T1"
+    repo.add(mirror)
+    seeded.commit()
+
+    assert repo.find_reversal_of("T1") == "T2"
+    assert repo.find_reversal_of("T2") is None
+
+
+def test_list_transacted_account_ids_is_distinct_sorted_and_date_bounded(seeded):
+    from ledger.models import Account
+
+    seeded.add(Account(id="ACC2", name="Upstox", institution="Upstox",
+                       account_type="DEMAT", currency="INR"))
+    seeded.commit()
+
+    repo = TransactionRepository(seeded)
+    for i, (acct, day) in enumerate([
+        ("ACC1", date(2021, 3, 12)),
+        ("ACC1", date(2022, 1, 1)),   # same account twice -> must dedupe
+        ("ACC2", date(2022, 6, 1)),
+        ("ACC1", date(2027, 1, 1)),   # after the cutoff -> must be excluded
+    ]):
+        row = txn(f"X{i}", day, "10", "100")
+        row.account_id = acct
+        repo.add(row)
+    seeded.commit()
+
+    got = repo.list_transacted_account_ids("HDFCBANK", date(2026, 1, 1))
+    assert got == ["ACC1", "ACC2"]
+    assert repo.list_transacted_account_ids("HDFCBANK", date(2020, 1, 1)) == []
+
+
 def test_by_isin_finds_an_instrument_and_returns_none_when_absent(seeded):
     from ledger.repositories.instruments import InstrumentRepository
 
@@ -2226,6 +2288,8 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'ledger.repositories'`
 
 `backend/src/ledger/repositories/transactions.py`:
 ```python
+from datetime import date
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -2256,6 +2320,31 @@ class TransactionRepository:
             Transaction.external_ref == external_ref
         ).limit(1)
         return self.session.scalar(stmt) is not None
+
+    def find_reversal_of(self, txn_id: str) -> str | None:
+        """Return the id of the entry reversing `txn_id`, or None."""
+        stmt = select(Transaction.id).where(
+            Transaction.reverses_txn_id == txn_id
+        ).limit(1)
+        return self.session.scalar(stmt)
+
+    def list_transacted_account_ids(
+        self, instrument_id: str, on_or_before: date
+    ) -> list[str]:
+        """Accounts with any transaction in this instrument up to that date.
+
+        Deliberately "transacted", not "holding": deriving an as-of holding
+        needs a replay, which is not a repository's job. A corporate action
+        booked for an account that has since exited is a no-op at replay time,
+        because the entitlement comes from the actual lot list.
+        """
+        stmt = (
+            select(Transaction.account_id)
+            .where(Transaction.instrument_id == instrument_id)
+            .where(Transaction.trade_date <= on_or_before)
+            .distinct()
+        )
+        return sorted(self.session.scalars(stmt))
 ```
 
 `backend/src/ledger/repositories/accounts.py`:
@@ -2309,7 +2398,7 @@ class InstrumentRepository:
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/repositories -v`
-Expected: all 6 tests PASS
+Expected: all 8 tests PASS
 
 - [ ] **Step 5: Commit**
 
@@ -2462,10 +2551,9 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ledger.domain.enums import QUANTITY_DECREASING, TxnSource, TxnType
+from ledger.domain.enums import RECEIPTS, TxnSource, TxnType
 from ledger.domain.money import ZERO, money, price as to_price, quantity as to_quantity
 from ledger.models import Transaction
 from ledger.repositories.transactions import TransactionRepository
@@ -2504,7 +2592,16 @@ class LedgerService:
         ratio_from: int | None = None,
         ratio_to: int | None = None,
         settlement_date: date | None = None,
+        amount: Decimal | None = None,
     ) -> Transaction:
+        """Book a transaction.
+
+        `amount`, when given, IS the gross. Cash events -- a dividend, an
+        interest credit, a contribution -- carry a rupee figure with no
+        quantity and no price, so deriving gross from quantity * price would
+        record them as zero. Trades leave `amount` unset and gross is derived
+        as usual.
+        """
         if external_ref and self.repo.exists_external_ref(external_ref):
             raise DuplicateExternalRef(
                 f"a transaction with external_ref {external_ref!r} already exists"
@@ -2515,10 +2612,12 @@ class LedgerService:
         fee = money(fees)
         tax = money(taxes)
 
-        gross = money(qty * px)
-        # Fees and taxes increase what a purchase costs and reduce what a sale
-        # returns, so the sign depends on the direction of the trade.
-        if txn_type in QUANTITY_DECREASING:
+        gross = money(amount) if amount is not None else money(qty * px)
+        # On a receipt -- a sale, a dividend, an interest credit, a withdrawal
+        # -- fees and taxes reduce what actually arrives. TDS withheld on a
+        # dividend means less money reaches you, not more. Everywhere else the
+        # money is going out, and a fee increases the outlay.
+        if txn_type in RECEIPTS:
             net = money(gross - fee - tax)
         else:
             net = money(gross + fee + tax)
@@ -2550,9 +2649,13 @@ class LedgerService:
         if original is None:
             raise TransactionNotFound(f"no transaction with id {txn_id!r}")
 
-        existing = self.session.scalar(
-            select(Transaction.id).where(Transaction.reverses_txn_id == txn_id).limit(1)
-        )
+        if original.reverses_txn_id is not None:
+            raise ValueError(
+                f"transaction {txn_id!r} is itself a reversing entry; "
+                "book a fresh correct entry rather than reversing a reversal"
+            )
+
+        existing = self.repo.find_reversal_of(txn_id)
         if existing is not None:
             raise AlreadyReversed(
                 f"transaction {txn_id!r} was already reversed by {existing!r}"
@@ -2639,6 +2742,75 @@ def test_applying_the_same_action_twice_books_nothing_the_second_time(seeded):
     assert svc.apply_corporate_action(action) == []
 
 
+def test_a_dividend_nets_tds_out_of_the_amount_received(seeded):
+    """The gap this closes: gross came from quantity * price, which a cash
+    event does not have, so a dividend recorded as its own TDS."""
+    svc = LedgerService(seeded)
+    t = svc.book(
+        account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.DIVIDEND,
+        trade_date=date(2026, 6, 1), quantity=Decimal("0"), price=Decimal("0"),
+        amount=Decimal("5000"), taxes=Decimal("500"),
+    )
+    seeded.commit()
+
+    assert t.gross_amount == Decimal("5000.00")
+    assert t.net_amount == Decimal("4500.00")
+
+
+def test_a_contribution_adds_its_fee_to_the_outlay(seeded):
+    svc = LedgerService(seeded)
+    t = svc.book(
+        account_id="ACC1", instrument_id=None, txn_type=TxnType.CONTRIBUTION,
+        trade_date=date(2026, 6, 1), quantity=Decimal("0"), price=Decimal("0"),
+        amount=Decimal("10000"), fees=Decimal("50"),
+    )
+    seeded.commit()
+
+    assert t.net_amount == Decimal("10050.00")
+
+
+def test_an_explicit_amount_overrides_quantity_times_price(seeded):
+    svc = LedgerService(seeded)
+    t = svc.book(
+        account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.INTEREST,
+        trade_date=date(2026, 6, 1), quantity=Decimal("99"), price=Decimal("99"),
+        amount=Decimal("123.45"),
+    )
+    seeded.commit()
+
+    assert t.gross_amount == Decimal("123.45")
+
+
+def test_a_reversing_entry_cannot_itself_be_reversed(seeded):
+    """Reversing a reversal writes an audit row with no effect: replay drops
+    any row carrying reverses_txn_id, so it never restores the original.
+    The primitive for undoing a correction is booking a fresh entry."""
+    svc = LedgerService(seeded)
+    original = svc.book(account_id="ACC1", instrument_id="HDFCBANK",
+                        txn_type=TxnType.BUY, trade_date=date(2021, 3, 12),
+                        quantity=Decimal("10"), price=Decimal("100"))
+    seeded.commit()
+    mirror = svc.reverse(original.id, reason="wrong quantity")
+    seeded.commit()
+
+    with pytest.raises(ValueError, match="itself a reversing entry"):
+        svc.reverse(mirror.id, reason="changed my mind")
+
+
+def test_an_unsupported_corporate_action_type_is_rejected(seeded):
+    from ledger.models import CorporateAction
+
+    svc = LedgerService(seeded)
+    action = CorporateAction(id="CA9", instrument_id="HDFCBANK",
+                             action_type="MERGER_IN", ex_date=date(2024, 1, 1),
+                             ratio_from=1, ratio_to=1)
+    seeded.add(action)
+    seeded.commit()
+
+    with pytest.raises(ValueError, match="not applicable in Phase 1"):
+        svc.apply_corporate_action(action)
+
+
 def test_an_action_on_an_unheld_instrument_books_nothing(seeded):
     from ledger.models import CorporateAction
 
@@ -2683,17 +2855,12 @@ Add this method to `LedgerService`:
                 "only SPLIT and BONUS are supported"
             )
 
-        holding_accounts = set(
-            self.session.scalars(
-                select(Transaction.account_id)
-                .where(Transaction.instrument_id == action.instrument_id)
-                .where(Transaction.trade_date <= action.ex_date)
-                .distinct()
-            )
+        account_ids = self.repo.list_transacted_account_ids(
+            action.instrument_id, action.ex_date
         )
 
         booked: list[Transaction] = []
-        for account_id in sorted(holding_accounts):
+        for account_id in account_ids:
             external_ref = f"ca:{action.id}:{account_id}"
             if self.repo.exists_external_ref(external_ref):
                 continue
@@ -2718,7 +2885,7 @@ Add this method to `LedgerService`:
 - [ ] **Step 8: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/services -v`
-Expected: all 10 tests PASS
+Expected: all 15 tests PASS
 
 - [ ] **Step 9: Commit**
 
