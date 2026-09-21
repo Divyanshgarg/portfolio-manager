@@ -1446,6 +1446,55 @@ def test_lot_total_cost_is_exact_even_when_it_does_not_divide_by_quantity():
     assert r.lots[0].total_cost == money("3001.00")
 
 
+def test_a_partly_sold_lot_keeps_its_true_original_across_a_split():
+    """The original is rescaled by the split factor, not re-read from the book.
+
+    A lot already partly sold is shrunk in the working book, so taking the
+    "original" from there records the post-sale remainder instead: bought 150,
+    sold 50, split 1:2 reported an original of 200 rather than 300, with the
+    cost understated to match.
+    """
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "150", "1050.50"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "50", "1200"),
+        ev("T3", TxnType.SPLIT, date(2023, 1, 1), ratio_from=1, ratio_to=2),
+    ])
+    lot = [x for x in r.lots if x.lot_id == "T1"][0]
+
+    assert lot.original_quantity == quantity("300")
+    assert lot.total_cost == money("157575.00")
+    assert lot.remaining_quantity == quantity("200")
+
+
+def test_a_partly_sold_lot_keeps_its_true_original_across_a_bonus():
+    """A bonus adds a lot; it must not restate the existing one's original."""
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "150", "1050.50"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "50", "1200"),
+        ev("T3", TxnType.BONUS, date(2023, 1, 1), ratio_from=1, ratio_to=1),
+    ])
+    original = [x for x in r.lots if x.lot_id == "T1"][0]
+    bonus = [x for x in r.lots if x.lot_id == "T3"][0]
+
+    assert original.original_quantity == quantity("150")
+    assert original.total_cost == money("157575.00")
+    assert bonus.total_cost == ZERO
+
+
+def test_quantity_is_conserved_across_a_sale_then_a_corporate_action():
+    """consumed + remaining must reconcile to the recorded original."""
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "150", "1050.50"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "50", "1200"),
+        ev("T3", TxnType.SPLIT, date(2023, 1, 1), ratio_from=1, ratio_to=2),
+    ])
+    lot = [x for x in r.lots if x.lot_id == "T1"][0]
+    consumed = sum((c.quantity for c in r.consumptions), ZERO)
+
+    # The sale happened pre-split, so its 50 units are 100 post-split units.
+    assert consumed * 2 + lot.remaining_quantity == lot.original_quantity
+
+
 def test_partially_consumed_lot_reports_original_and_remaining():
     r = replay([
         ev("T1", TxnType.BUY, date(2021, 3, 12), "240", "1102.40"),
@@ -1570,11 +1619,22 @@ def replay(
         # silently. The bonus shares would simply never appear.
         if e.txn_type is TxnType.SPLIT:
             books[key] = list(apply_split(lots, e.ratio_from, e.ratio_to))
-            # A split rescales lots in place, so the recorded originals are now
-            # stale. Lots already closed keep their pre-split figures, which is
-            # correct — they were sold before the split happened.
-            for lot in books[key]:
-                opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
+            # Rescale the RECORDED ORIGINALS by the same factor. Reading them
+            # back out of books[key] would be wrong: a lot already partly sold
+            # is shrunk there, so its "original" would silently become its
+            # post-sale remainder -- a lot bought 150, sold 50, then split 1:2
+            # would report an original of 200 rather than 300, with its cost
+            # understated to match. Lots fully closed before the split have left
+            # books[key] entirely and correctly keep their pre-split figures.
+            for lot_id, (acct, inst, original) in list(opened.items()):
+                if (acct, inst) != key:
+                    continue
+                if any(x.lot_id == lot_id for x in books[key]):
+                    opened[lot_id] = (
+                        acct,
+                        inst,
+                        apply_split([original], e.ratio_from, e.ratio_to)[0],
+                    )
 
         elif e.txn_type is TxnType.BONUS:
             books[key] = list(
@@ -1582,8 +1642,13 @@ def replay(
                     lots, e.ratio_from, e.ratio_to, e.trade_date, new_lot_id=e.txn_id
                 )
             )
+            # A bonus leaves existing lots untouched and adds exactly one new
+            # one, so only the new lot needs registering. Resyncing every lot
+            # here would overwrite an already-partly-sold lot's original with
+            # its remainder, for the same reason as the split branch above.
             for lot in books[key]:
-                opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
+                if lot.lot_id not in opened:
+                    opened[lot.lot_id] = (e.account_id, e.instrument_id, lot)
 
         elif e.txn_type in QUANTITY_INCREASING:
             if e.quantity <= ZERO:
@@ -1652,7 +1717,7 @@ def replay(
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/domain/test_replay.py -v`
-Expected: all 18 tests PASS
+Expected: all 21 tests PASS
 
 - [ ] **Step 5: Run the whole domain suite to confirm nothing regressed**
 
@@ -2943,6 +3008,62 @@ def test_rebuild_writes_one_lot_per_buy(seeded):
     assert seeded.scalar(select(func.count()).select_from(TaxLot)) == 2
 
 
+def test_cost_per_unit_is_derived_from_total_cost_not_copied(seeded):
+    """cost_per_unit is persisted for reporting; total_cost is authoritative.
+
+    Setting cost_per_unit = total_cost survived mutation testing because no
+    test asserted it. Includes a cost that does not divide evenly, to pin the
+    4dp rounding rather than only the tidy case.
+    """
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    seeded.commit()
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.total_cost == Decimal("264576.00")
+    assert lot.cost_per_unit == Decimal("1102.4000")
+    assert lot.cost_per_unit != lot.total_cost
+
+
+def test_cost_per_unit_rounds_to_four_places_when_it_does_not_divide(seeded):
+    svc = LedgerService(seeded)
+    # 3 units at 100.01 plus 1.00 of fees = 301.03, which is not divisible by 3.
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+             trade_date=date(2021, 3, 12), quantity=Decimal("3"),
+             price=Decimal("100.01"), fees=Decimal("1"))
+    seeded.commit()
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.total_cost == Decimal("301.03")
+    assert lot.cost_per_unit == Decimal("100.3433")
+
+
+def test_a_cash_event_with_no_instrument_is_skipped_not_crashed_on(seeded):
+    """ledger_events filters NULL-instrument rows; LedgerEvent requires one.
+
+    Removing that filter survived mutation testing because no test booked a
+    cash-only event. Without it the row is coerced to an empty instrument id
+    and silently opens a bogus lot bucket.
+    """
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    svc.book(account_id="ACC1", instrument_id=None, txn_type=TxnType.INTEREST,
+             trade_date=date(2021, 6, 1), quantity=Decimal("0"),
+             price=Decimal("0"), amount=Decimal("50"))
+    seeded.commit()
+
+    report = RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    assert report.lots_written == 1
+    assert seeded.scalar(select(func.count()).select_from(TaxLot)) == 1
+    assert seeded.scalar(select(TaxLot)).instrument_id == "HDFCBANK"
+
+
 def test_rebuild_records_fifo_consumptions_for_a_sale(seeded):
     svc = LedgerService(seeded)
     buy(svc, date(2021, 3, 12), "240", "1102.40")
@@ -3220,7 +3341,7 @@ class RecomputeService:
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests -v`
-Expected: all 7 tests in this file PASS, and the full suite stays green
+Expected: all 11 tests in this file PASS, and the full suite stays green
 
 - [ ] **Step 5: Implement the CLI**
 
