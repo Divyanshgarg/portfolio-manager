@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from ledger.api.routers.transactions import get_session
+from ledger.api.deps import get_session
 from ledger.api.schemas import InstrumentCreate, InstrumentOut
 from ledger.models import Instrument
 from ledger.repositories.instruments import InstrumentRepository

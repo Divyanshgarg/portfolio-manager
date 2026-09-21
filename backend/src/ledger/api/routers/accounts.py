@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from ledger.api.routers.transactions import get_session
+from ledger.api.deps import get_session
 from ledger.api.schemas import AccountCreate, AccountOut
 from ledger.models import Account
 from ledger.repositories.accounts import AccountRepository

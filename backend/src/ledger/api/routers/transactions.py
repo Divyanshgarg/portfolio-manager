@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from ledger.api.deps import get_session
 from ledger.api.schemas import ReverseRequest, TransactionCreate, TransactionOut
-from ledger.db import SessionLocal
+from ledger.repositories.accounts import AccountRepository
+from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.transactions import TransactionRepository
 from ledger.services.ledger_service import (
     AlreadyReversed,
@@ -14,11 +16,6 @@ from ledger.services.ledger_service import (
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 
-def get_session() -> Session:
-    with SessionLocal() as session:
-        yield session
-
-
 @router.get("", response_model=list[TransactionOut])
 def list_transactions(
     instrument_id: str | None = None, session: Session = Depends(get_session)
@@ -28,6 +25,22 @@ def list_transactions(
 
 @router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
 def create_transaction(body: TransactionCreate, session: Session = Depends(get_session)):
+    # Check the referenced rows exist before booking. Without this the insert
+    # fails on a foreign key and surfaces as a 500, which reads as a server
+    # fault rather than the client error it is.
+    if AccountRepository(session).get(body.account_id) is None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, f"unknown account_id {body.account_id!r}"
+        )
+    if (
+        body.instrument_id is not None
+        and InstrumentRepository(session).get(body.instrument_id) is None
+    ):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"unknown instrument_id {body.instrument_id!r}",
+        )
+
     svc = LedgerService(session)
     try:
         txn = svc.book(
@@ -39,6 +52,7 @@ def create_transaction(body: TransactionCreate, session: Session = Depends(get_s
             price=body.price,
             fees=body.fees,
             taxes=body.taxes,
+            amount=body.amount,
             notes=body.notes,
             external_ref=body.external_ref,
             ratio_from=body.ratio_from,
@@ -46,6 +60,9 @@ def create_transaction(body: TransactionCreate, session: Session = Depends(get_s
         )
     except DuplicateExternalRef as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except ValueError as exc:
+        # money() rejects a non-finite value. That is bad input, not a fault.
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     session.commit()
     return txn
 
@@ -75,6 +92,11 @@ def reverse_transaction(
     except TransactionNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except AlreadyReversed as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except ValueError as exc:
+        # Raised when the target is itself a reversing entry. Reversing a
+        # reversal never restores the original, so it is a client error --
+        # unmapped it would surface as an opaque 500.
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     session.commit()
     return mirror

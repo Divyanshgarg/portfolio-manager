@@ -112,6 +112,102 @@ def test_reversing_the_same_transaction_twice_returns_409(client):
     assert second.status_code == 409
 
 
+def test_a_dividend_can_be_booked_with_its_actual_amount(client):
+    """Without `amount` the API cannot express a cash event's real value.
+
+    A dividend has no quantity and no price, so gross would otherwise be
+    derived as zero and the figure would have to be faked through
+    quantity x price.
+    """
+    r = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "DIVIDEND",
+        "trade_date": "2026-06-01", "quantity": "0", "price": "0",
+        "amount": "5000", "taxes": "500",
+    })
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["gross_amount"] == "5000.00"
+    assert body["net_amount"] == "4500.00"
+
+
+def test_money_sent_as_a_bare_json_number_is_rejected(client):
+    """Responses send money quoted; requests must too.
+
+    An unquoted JSON number is parsed as a float. A value a human typed
+    survives, but a client that computes `qty * price` first can send
+    19.999999999999996 and have it stored as an exact Decimal.
+    """
+    r = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": 240.5, "price": "1102.40",
+    })
+    assert r.status_code == 422
+    assert "quoted JSON string" in r.text
+
+
+def test_an_integer_amount_is_still_accepted(client):
+    """Integers carry no fractional imprecision, so they are not rejected."""
+    r = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": 240, "price": "1102.40",
+    })
+    assert r.status_code == 201, r.text
+    assert r.json()["quantity"] == "240.0000"
+
+
+def test_an_unknown_account_is_a_client_error_not_a_server_error(client):
+    r = client.post("/transactions", json={
+        "account_id": "NOPE", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": "10", "price": "100",
+    })
+    assert r.status_code == 400
+    assert "NOPE" in r.json()["detail"]
+
+
+def test_an_unknown_instrument_is_a_client_error_not_a_server_error(client):
+    r = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "NOPE", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": "10", "price": "100",
+    })
+    assert r.status_code == 400
+    assert "NOPE" in r.json()["detail"]
+
+
+def test_reversing_a_reversing_entry_is_a_conflict_not_a_server_error(client):
+    created = client.post("/transactions", json={
+        "account_id": "ACC1", "instrument_id": "HDFCBANK", "txn_type": "BUY",
+        "trade_date": "2021-03-12", "quantity": "10", "price": "100",
+    })
+    mirror = client.post(
+        f"/transactions/{created.json()['id']}/reverse", json={"reason": "wrong qty"}
+    )
+    assert mirror.status_code == 201
+
+    again = client.post(
+        f"/transactions/{mirror.json()['id']}/reverse", json={"reason": "undo"}
+    )
+    assert again.status_code == 409
+    assert "reversing entry" in again.json()["detail"]
+
+
+def test_list_transactions_filters_by_instrument_id(client):
+    """The filter had no test at all, so ignoring it survived mutation."""
+    client.post("/instruments", json={
+        "id": "INFY", "name": "Infosys", "asset_class": "EQUITY",
+        "valuation_method": "MARKET_PRICE", "isin": "INE009A01021",
+    })
+    for iid, qty in (("HDFCBANK", "10"), ("INFY", "5")):
+        client.post("/transactions", json={
+            "account_id": "ACC1", "instrument_id": iid, "txn_type": "BUY",
+            "trade_date": "2021-03-12", "quantity": qty, "price": "100",
+        })
+
+    filtered = client.get("/transactions?instrument_id=INFY").json()
+    assert len(filtered) == 1
+    assert filtered[0]["instrument_id"] == "INFY"
+    assert len(client.get("/transactions").json()) == 2
+
+
 def test_validation_error_on_bad_payload(client):
     r = client.post("/transactions", json={"account_id": "ACC1"})
     assert r.status_code == 422
