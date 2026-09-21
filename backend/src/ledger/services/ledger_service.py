@@ -10,10 +10,9 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ledger.domain.enums import QUANTITY_DECREASING, TxnSource, TxnType
+from ledger.domain.enums import RECEIPTS, TxnSource, TxnType
 from ledger.domain.money import ZERO, money
 from ledger.domain.money import price as to_price
 from ledger.domain.money import quantity as to_quantity
@@ -54,7 +53,16 @@ class LedgerService:
         ratio_from: int | None = None,
         ratio_to: int | None = None,
         settlement_date: date | None = None,
+        amount: Decimal | None = None,
     ) -> Transaction:
+        """Book a transaction.
+
+        `amount`, when given, IS the gross. Cash events -- a dividend, an
+        interest credit, a contribution -- carry a rupee figure with no
+        quantity and no price, so deriving gross from quantity * price would
+        record them as zero. Trades leave `amount` unset and gross is derived
+        as usual.
+        """
         if external_ref and self.repo.exists_external_ref(external_ref):
             raise DuplicateExternalRef(
                 f"a transaction with external_ref {external_ref!r} already exists"
@@ -65,10 +73,12 @@ class LedgerService:
         fee = money(fees)
         tax = money(taxes)
 
-        gross = money(qty * px)
-        # Fees and taxes increase what a purchase costs and reduce what a sale
-        # returns, so the sign depends on the direction of the trade.
-        if txn_type in QUANTITY_DECREASING:
+        gross = money(amount) if amount is not None else money(qty * px)
+        # On a receipt -- a sale, a dividend, an interest credit, a withdrawal
+        # -- fees and taxes reduce what actually arrives. TDS withheld on a
+        # dividend means less money reaches you, not more. Everywhere else the
+        # money is going out, and a fee increases the outlay.
+        if txn_type in RECEIPTS:
             net = money(gross - fee - tax)
         else:
             net = money(gross + fee + tax)
@@ -100,9 +110,13 @@ class LedgerService:
         if original is None:
             raise TransactionNotFound(f"no transaction with id {txn_id!r}")
 
-        existing = self.session.scalar(
-            select(Transaction.id).where(Transaction.reverses_txn_id == txn_id).limit(1)
-        )
+        if original.reverses_txn_id is not None:
+            raise ValueError(
+                f"transaction {txn_id!r} is itself a reversing entry; "
+                "book a fresh correct entry rather than reversing a reversal"
+            )
+
+        existing = self.repo.find_reversal_of(txn_id)
         if existing is not None:
             raise AlreadyReversed(
                 f"transaction {txn_id!r} was already reversed by {existing!r}"
@@ -148,17 +162,12 @@ class LedgerService:
                 "only SPLIT and BONUS are supported"
             )
 
-        holding_accounts = set(
-            self.session.scalars(
-                select(Transaction.account_id)
-                .where(Transaction.instrument_id == action.instrument_id)
-                .where(Transaction.trade_date <= action.ex_date)
-                .distinct()
-            )
+        account_ids = self.repo.list_transacted_account_ids(
+            action.instrument_id, action.ex_date
         )
 
         booked: list[Transaction] = []
-        for account_id in sorted(holding_accounts):
+        for account_id in account_ids:
             external_ref = f"ca:{action.id}:{account_id}"
             if self.repo.exists_external_ref(external_ref):
                 continue

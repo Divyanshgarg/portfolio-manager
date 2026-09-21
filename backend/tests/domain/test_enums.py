@@ -1,6 +1,7 @@
 from ledger.domain.enums import (
     QUANTITY_DECREASING,
     QUANTITY_INCREASING,
+    RECEIPTS,
     AccountType,
     AssetClass,
     TxnType,
@@ -44,3 +45,15 @@ def test_cash_flow_types_move_no_quantity():
 def test_split_is_neither_since_it_rescales_existing_lots():
     assert TxnType.SPLIT not in QUANTITY_INCREASING
     assert TxnType.SPLIT not in QUANTITY_DECREASING
+
+
+def test_receipts_covers_sales_and_cash_inflows():
+    """Fees reduce what arrives on a receipt, rather than adding to an outlay.
+
+    A dividend with TDS withheld pays out LESS than the gross, exactly as a
+    sale nets brokerage out of its proceeds.
+    """
+    for t in (TxnType.SELL, TxnType.DIVIDEND, TxnType.INTEREST, TxnType.WITHDRAWAL):
+        assert t in RECEIPTS, t
+    for t in (TxnType.BUY, TxnType.CONTRIBUTION, TxnType.BONUS):
+        assert t not in RECEIPTS, t

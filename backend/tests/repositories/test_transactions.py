@@ -88,3 +88,43 @@ def test_external_ref_dedupe_check(seeded):
 
     assert repo.exists_external_ref("zer:abc123") is True
     assert repo.exists_external_ref("zer:nope") is False
+
+
+def test_find_reversal_of_returns_the_reversing_entry_id_or_none(seeded):
+    repo = TransactionRepository(seeded)
+    original = txn("T1", date(2021, 3, 12), "240", "1102.40")
+    repo.add(original)
+    seeded.commit()
+    assert repo.find_reversal_of("T1") is None
+
+    mirror = txn("T2", date(2021, 3, 12), "240", "1102.40")
+    mirror.reverses_txn_id = "T1"
+    repo.add(mirror)
+    seeded.commit()
+
+    assert repo.find_reversal_of("T1") == "T2"
+    assert repo.find_reversal_of("T2") is None
+
+
+def test_list_transacted_account_ids_is_distinct_sorted_and_date_bounded(seeded):
+    from ledger.models import Account
+
+    seeded.add(Account(id="ACC2", name="Upstox", institution="Upstox",
+                       account_type="DEMAT", currency="INR"))
+    seeded.commit()
+
+    repo = TransactionRepository(seeded)
+    for i, (acct, day) in enumerate([
+        ("ACC1", date(2021, 3, 12)),
+        ("ACC1", date(2022, 1, 1)),   # same account twice -> must dedupe
+        ("ACC2", date(2022, 6, 1)),
+        ("ACC1", date(2027, 1, 1)),   # after the cutoff -> must be excluded
+    ]):
+        row = txn(f"X{i}", day, "10", "100")
+        row.account_id = acct
+        repo.add(row)
+    seeded.commit()
+
+    got = repo.list_transacted_account_ids("HDFCBANK", date(2026, 1, 1))
+    assert got == ["ACC1", "ACC2"]
+    assert repo.list_transacted_account_ids("HDFCBANK", date(2020, 1, 1)) == []

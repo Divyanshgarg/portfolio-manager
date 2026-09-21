@@ -64,3 +64,11 @@ QUANTITY_INCREASING = frozenset(
 QUANTITY_DECREASING = frozenset(
     {TxnType.SELL, TxnType.MERGER_OUT, TxnType.TRANSFER_OUT}
 )
+
+# Types where money moves TOWARD the investor. Fees and taxes reduce what
+# actually arrives -- brokerage on a sale, TDS on a dividend -- so they are
+# netted OUT of the gross rather than added to it. Everything else is money
+# leaving, where a fee increases the outlay.
+RECEIPTS = QUANTITY_DECREASING | frozenset(
+    {TxnType.DIVIDEND, TxnType.INTEREST, TxnType.WITHDRAWAL}
+)

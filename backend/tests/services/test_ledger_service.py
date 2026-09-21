@@ -147,6 +147,75 @@ def test_applying_the_same_action_twice_books_nothing_the_second_time(seeded):
     assert svc.apply_corporate_action(action) == []
 
 
+def test_a_dividend_nets_tds_out_of_the_amount_received(seeded):
+    """The gap this closes: gross came from quantity * price, which a cash
+    event does not have, so a dividend recorded as its own TDS."""
+    svc = LedgerService(seeded)
+    t = svc.book(
+        account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.DIVIDEND,
+        trade_date=date(2026, 6, 1), quantity=Decimal("0"), price=Decimal("0"),
+        amount=Decimal("5000"), taxes=Decimal("500"),
+    )
+    seeded.commit()
+
+    assert t.gross_amount == Decimal("5000.00")
+    assert t.net_amount == Decimal("4500.00")
+
+
+def test_a_contribution_adds_its_fee_to_the_outlay(seeded):
+    svc = LedgerService(seeded)
+    t = svc.book(
+        account_id="ACC1", instrument_id=None, txn_type=TxnType.CONTRIBUTION,
+        trade_date=date(2026, 6, 1), quantity=Decimal("0"), price=Decimal("0"),
+        amount=Decimal("10000"), fees=Decimal("50"),
+    )
+    seeded.commit()
+
+    assert t.net_amount == Decimal("10050.00")
+
+
+def test_an_explicit_amount_overrides_quantity_times_price(seeded):
+    svc = LedgerService(seeded)
+    t = svc.book(
+        account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.INTEREST,
+        trade_date=date(2026, 6, 1), quantity=Decimal("99"), price=Decimal("99"),
+        amount=Decimal("123.45"),
+    )
+    seeded.commit()
+
+    assert t.gross_amount == Decimal("123.45")
+
+
+def test_a_reversing_entry_cannot_itself_be_reversed(seeded):
+    """Reversing a reversal writes an audit row with no effect: replay drops
+    any row carrying reverses_txn_id, so it never restores the original.
+    The primitive for undoing a correction is booking a fresh entry."""
+    svc = LedgerService(seeded)
+    original = svc.book(account_id="ACC1", instrument_id="HDFCBANK",
+                        txn_type=TxnType.BUY, trade_date=date(2021, 3, 12),
+                        quantity=Decimal("10"), price=Decimal("100"))
+    seeded.commit()
+    mirror = svc.reverse(original.id, reason="wrong quantity")
+    seeded.commit()
+
+    with pytest.raises(ValueError, match="itself a reversing entry"):
+        svc.reverse(mirror.id, reason="changed my mind")
+
+
+def test_an_unsupported_corporate_action_type_is_rejected(seeded):
+    from ledger.models import CorporateAction
+
+    svc = LedgerService(seeded)
+    action = CorporateAction(id="CA9", instrument_id="HDFCBANK",
+                             action_type="MERGER_IN", ex_date=date(2024, 1, 1),
+                             ratio_from=1, ratio_to=1)
+    seeded.add(action)
+    seeded.commit()
+
+    with pytest.raises(ValueError, match="not applicable in Phase 1"):
+        svc.apply_corporate_action(action)
+
+
 def test_an_action_on_an_unheld_instrument_books_nothing(seeded):
     from ledger.models import CorporateAction
 
