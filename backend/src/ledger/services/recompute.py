@@ -10,7 +10,7 @@ import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ledger.domain.enums import TxnType
@@ -56,9 +56,26 @@ class RecomputeService:
         events = self.ledger_events(instrument_id)
         result = replay(events)
 
-        # Drop the derived cache. Consumptions reference lots, so they go first.
-        self.session.execute(delete(LotConsumption))
-        self.session.execute(delete(TaxLot))
+        # Drop the derived cache, scoped to match what is about to be rebuilt.
+        # Consumptions reference lots, so they go first. Deleting unconditionally
+        # while replaying only one instrument would wipe every OTHER instrument's
+        # lots and never rebuild them -- recoverable, since the ledger is the
+        # source of truth, but silently destructive in the meantime.
+        if instrument_id is None:
+            self.session.execute(delete(LotConsumption))
+            self.session.execute(delete(TaxLot))
+        else:
+            scoped_lots = select(TaxLot.id).where(
+                TaxLot.instrument_id == instrument_id
+            )
+            self.session.execute(
+                delete(LotConsumption).where(
+                    LotConsumption.tax_lot_id.in_(scoped_lots)
+                )
+            )
+            self.session.execute(
+                delete(TaxLot).where(TaxLot.instrument_id == instrument_id)
+            )
         self.session.flush()
 
         # replay reports every lot it opened, closed ones included, so there is

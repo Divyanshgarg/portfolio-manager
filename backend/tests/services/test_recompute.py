@@ -107,6 +107,45 @@ def test_consumptions_link_back_to_the_sell_transaction(seeded):
     assert row.sell_txn_id == sell.id
 
 
+def test_rebuilding_one_instrument_leaves_other_instruments_intact(seeded):
+    """A scoped rebuild must not destroy derived state it is not rebuilding.
+
+    The deletes were originally unconditional while the replay was scoped, so
+    `recompute --instrument X` wiped every instrument's lots and rebuilt only
+    X's. The ledger could restore them, but nothing said so at the time.
+    """
+    from sqlalchemy import func
+
+    from ledger.models import Instrument
+
+    seeded.add(Instrument(id="INFY", isin="INE009A01021", symbol="INFY",
+                          name="Infosys", asset_class="EQUITY",
+                          valuation_method="MARKET_PRICE", currency="INR"))
+    seeded.commit()
+
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    svc.book(account_id="ACC1", instrument_id="INFY", txn_type=TxnType.BUY,
+             trade_date=date(2021, 3, 12), quantity=Decimal("50"),
+             price=Decimal("900"))
+    seeded.commit()
+
+    rc = RecomputeService(seeded)
+    rc.rebuild()
+    seeded.commit()
+    assert seeded.scalar(select(func.count()).select_from(TaxLot)) == 2
+
+    rc.rebuild(instrument_id="HDFCBANK")
+    seeded.commit()
+
+    by_instrument = dict(
+        seeded.execute(
+            select(TaxLot.instrument_id, func.count()).group_by(TaxLot.instrument_id)
+        ).all()
+    )
+    assert by_instrument == {"HDFCBANK": 1, "INFY": 1}
+
+
 def test_remaining_quantity_reflects_partial_consumption(seeded):
     svc = LedgerService(seeded)
     buy(svc, date(2021, 3, 12), "240", "1102.40")
