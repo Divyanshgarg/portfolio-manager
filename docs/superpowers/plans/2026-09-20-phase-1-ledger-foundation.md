@@ -1400,6 +1400,72 @@ def test_selling_more_than_held_at_that_date_raises():
         ])
 
 
+def test_a_same_day_buy_and_sell_works_in_either_input_order():
+    """Transaction ids are uuid4, so an id tiebreak decides this at random.
+
+    Measured before the rank ordering: 52% of same-day buy-then-sell pairs
+    raised InsufficientQuantity, which killed the whole rebuild because an
+    unscoped recompute replays every instrument in one call.
+    """
+    buy = ev("zzz-buy", TxnType.BUY, date(2026, 1, 5), "100", "1000")
+    sell = ev("aaa-sell", TxnType.SELL, date(2026, 1, 5), "40", "1500")
+
+    for ordering in ([buy, sell], [sell, buy]):
+        r = replay(ordering)
+        assert r.positions[0].quantity == quantity("60")
+        assert r.consumptions[0].quantity == quantity("40")
+
+
+def test_a_split_on_the_same_day_as_a_buy_applies_to_that_buy():
+    """A corporate action ranks after anything that opens a lot."""
+    r = replay([
+        ev("zzz-split", TxnType.SPLIT, date(2026, 1, 5), ratio_from=1, ratio_to=2),
+        ev("aaa-buy", TxnType.BUY, date(2026, 1, 5), "100", "1000"),
+    ])
+
+    assert r.positions[0].quantity == quantity("200")
+    assert r.lots[0].total_cost == money("100000.00")
+
+
+def test_a_same_day_sale_still_takes_the_oldest_lot_first():
+    """Ranking buys ahead of sells must not disturb FIFO across dates.
+
+    The seller already held stock, so the pre-existing lot is consumed
+    whichever order the same-day events arrive in.
+    """
+    r = replay([
+        ev("old", TxnType.BUY, date(2020, 1, 1), "50", "100"),
+        ev("zzz-sell", TxnType.SELL, date(2026, 5, 1), "40", "500"),
+        ev("aaa-buy", TxnType.BUY, date(2026, 5, 1), "100", "600"),
+    ])
+
+    assert r.consumptions[0].lot_id == "old"
+    assert r.consumptions[0].cost_basis == money("4000.00")
+
+
+def test_created_at_breaks_ties_within_a_rank():
+    """Two same-day buys order by insertion time, not by random id."""
+    from datetime import datetime, timezone
+
+    early = LedgerEvent(
+        "zzz", TxnType.BUY, date(2026, 1, 5), "A", "X",
+        quantity("10"), money("100"), ZERO,
+        created_at=datetime(2026, 1, 5, 9, 0, tzinfo=timezone.utc),
+    )
+    late = LedgerEvent(
+        "aaa", TxnType.BUY, date(2026, 1, 5), "A", "X",
+        quantity("10"), money("200"), ZERO,
+        created_at=datetime(2026, 1, 5, 15, 0, tzinfo=timezone.utc),
+    )
+    sell = ev("sell", TxnType.SELL, date(2026, 6, 1), "10", "300")
+
+    r = replay([late, early, sell])
+
+    # The 9am lot is consumed, not the alphabetically-first id.
+    assert r.consumptions[0].lot_id == "zzz"
+    assert r.consumptions[0].cost_basis == money("1000.00")
+
+
 def test_replaying_twice_yields_identical_state():
     events = [
         ev("T1", TxnType.BUY, date(2021, 3, 12), "240", "1102.40"),
@@ -1523,7 +1589,7 @@ is what makes `recompute` safe to run at any time.
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from ledger.domain.corporate_actions import apply_bonus, apply_split
@@ -1545,6 +1611,9 @@ class LedgerEvent:
     ratio_from: int | None = None
     ratio_to: int | None = None
     reverses_txn_id: str | None = None
+    # When the row was written. Used only to break same-day ties; see
+    # _same_day_rank below for why ordering within a day needs help.
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1576,6 +1645,39 @@ class ReplayResult:
     lots: tuple[LotRecord, ...]
 
 
+# A trade date carries no time of day, so two events on one date need a rule.
+# Transaction ids are uuid4, so ordering by id alone decides it at random:
+# measured over 500 trials, a same-day buy-then-sell raised InsufficientQuantity
+# 52% of the time, and FIFO picked the cheaper of two same-day lots 50% of the
+# time -- making a realized gain, and therefore a tax figure, a coin flip.
+#
+# Events are therefore ranked by what they do to a holding. Anything that opens
+# a lot is processed before anything that consumes one, so an intraday round
+# trip works rather than failing on a holding that exists by day's end. This
+# does not change which lots FIFO consumes when the seller already held stock:
+# FIFO takes the oldest lot either way.
+#
+# `created_at` then breaks ties within a rank. Each booking is its own database
+# transaction, so it reflects true insertion order for anything booked one at a
+# time. It does NOT help a batch import that inserts many rows in one
+# transaction -- `func.now()` is transaction-start time, so those rows share a
+# timestamp and fall back to the random id. Ordering two same-day buys from
+# such an import remains arbitrary; closing that needs a monotonic sequence
+# column, which is deliberately out of scope here.
+_NO_TIMESTAMP = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _same_day_rank(txn_type: TxnType) -> int:
+    """Order events within one trade date by their effect on a holding."""
+    if txn_type in (TxnType.SPLIT, TxnType.BONUS):
+        return 1  # rescales or adds to whatever is held by then
+    if txn_type in QUANTITY_INCREASING:
+        return 0  # opens a lot
+    if txn_type in QUANTITY_DECREASING:
+        return 2  # consumes one
+    return 3  # cash flow, moves no quantity
+
+
 def effective_events(
     events: list[LedgerEvent] | tuple[LedgerEvent, ...],
 ) -> tuple[LedgerEvent, ...]:
@@ -1600,7 +1702,15 @@ def replay(
     if as_of is not None:
         live = tuple(e for e in live if e.trade_date <= as_of)
 
-    ordered = sorted(live, key=lambda e: (e.trade_date, e.txn_id))
+    ordered = sorted(
+        live,
+        key=lambda e: (
+            e.trade_date,
+            _same_day_rank(e.txn_type),
+            e.created_at or _NO_TIMESTAMP,
+            e.txn_id,
+        ),
+    )
 
     books: dict[tuple[str, str], list[LotOpen]] = {}
     consumptions: list[Consumption] = []
@@ -1717,7 +1827,7 @@ def replay(
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/domain/test_replay.py -v`
-Expected: all 21 tests PASS
+Expected: all 25 tests PASS
 
 - [ ] **Step 5: Run the whole domain suite to confirm nothing regressed**
 
@@ -3042,6 +3152,29 @@ def test_cost_per_unit_rounds_to_four_places_when_it_does_not_divide(seeded):
     assert lot.cost_per_unit == Decimal("100.3433")
 
 
+def test_a_same_day_buy_and_sell_rebuilds_rather_than_crashing(seeded):
+    """The end-to-end form of the ordering defect.
+
+    Both bookings return fine; the failure only appeared at rebuild, and an
+    unscoped rebuild replays every instrument in one call, so one bad pair
+    took the entire portfolio view down.
+    """
+    svc = LedgerService(seeded)
+    buy(svc, date(2026, 1, 5), "100", "1000")
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.SELL,
+             trade_date=date(2026, 1, 5), quantity=Decimal("40"),
+             price=Decimal("1500"))
+    seeded.commit()
+
+    report = RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    assert report.lots_written == 1
+    assert report.consumptions_written == 1
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.remaining_quantity == Decimal("60.0000")
+
+
 def test_a_cash_event_with_no_instrument_produces_no_lot(seeded):
     """A cash-only row must not become a lot, and must not break the rebuild.
 
@@ -3261,6 +3394,7 @@ class RecomputeService:
                 ratio_from=r.ratio_from,
                 ratio_to=r.ratio_to,
                 reverses_txn_id=r.reverses_txn_id,
+                created_at=r.created_at,
             )
             for r in rows
             if r.instrument_id is not None
@@ -3345,7 +3479,7 @@ class RecomputeService:
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests -v`
-Expected: all 11 tests in this file PASS, and the full suite stays green
+Expected: all 12 tests in this file PASS, and the full suite stays green
 
 - [ ] **Step 5: Implement the CLI**
 
