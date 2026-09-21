@@ -13,6 +13,9 @@ dependencies = [
     "typer>=0.15",
 ]
 
+[project.scripts]
+ledger = "ledger.cli:app"
+
 [project.optional-dependencies]
 dev = ["pytest>=8.3", "pytest-cov>=6.0", "hypothesis>=6.122", "ruff>=0.8", "httpx>=0.28"]
 

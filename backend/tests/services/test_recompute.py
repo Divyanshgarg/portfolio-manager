@@ -1,0 +1,124 @@
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import func, select
+
+from ledger.domain.enums import TxnType
+from ledger.models import LotConsumption, TaxLot
+from ledger.services.ledger_service import LedgerService
+from ledger.services.recompute import RecomputeService
+
+
+def buy(svc, day, qty, px):
+    return svc.book(account_id="ACC1", instrument_id="HDFCBANK",
+                    txn_type=TxnType.BUY, trade_date=day,
+                    quantity=Decimal(qty), price=Decimal(px))
+
+
+def test_rebuild_writes_one_lot_per_buy(seeded):
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    buy(svc, date(2023, 8, 8), "180", "1318.60")
+    seeded.commit()
+
+    report = RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    assert report.lots_written == 2
+    assert seeded.scalar(select(func.count()).select_from(TaxLot)) == 2
+
+
+def test_rebuild_records_fifo_consumptions_for_a_sale(seeded):
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    buy(svc, date(2023, 8, 8), "180", "1318.60")
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.SELL,
+             trade_date=date(2026, 9, 19), quantity=Decimal("300"),
+             price=Decimal("1542.80"))
+    seeded.commit()
+
+    report = RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    assert report.consumptions_written == 2
+    rows = list(seeded.scalars(select(LotConsumption).order_by(LotConsumption.id)))
+    assert sum(r.quantity for r in rows) == Decimal("300.0000")
+
+
+def test_rebuild_is_idempotent(seeded):
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    seeded.commit()
+
+    rc = RecomputeService(seeded)
+    rc.rebuild()
+    seeded.commit()
+    rc.rebuild()
+    seeded.commit()
+
+    assert seeded.scalar(select(func.count()).select_from(TaxLot)) == 1
+
+
+def test_rebuild_after_a_reversal_reflects_the_corrected_state(seeded):
+    svc = LedgerService(seeded)
+    good = buy(svc, date(2021, 3, 12), "240", "1102.40")
+    bad = buy(svc, date(2022, 1, 1), "999", "1.00")
+    seeded.commit()
+    svc.reverse(bad.id, reason="fat finger")
+    seeded.commit()
+
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    lots = list(seeded.scalars(select(TaxLot)))
+    assert len(lots) == 1
+    assert lots[0].open_txn_id == good.id
+
+
+def test_a_fully_sold_lot_is_written_as_closed(seeded):
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.SELL,
+             trade_date=date(2026, 9, 19), quantity=Decimal("240"),
+             price=Decimal("1542.80"))
+    seeded.commit()
+
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.is_closed is True
+    assert lot.remaining_quantity == Decimal("0.0000")
+    assert lot.original_quantity == Decimal("240.0000")
+
+
+def test_consumptions_link_back_to_the_sell_transaction(seeded):
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    sell = svc.book(account_id="ACC1", instrument_id="HDFCBANK",
+                    txn_type=TxnType.SELL, trade_date=date(2026, 9, 19),
+                    quantity=Decimal("100"), price=Decimal("1542.80"))
+    seeded.commit()
+
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    row = seeded.scalar(select(LotConsumption))
+    assert row.sell_txn_id == sell.id
+
+
+def test_remaining_quantity_reflects_partial_consumption(seeded):
+    svc = LedgerService(seeded)
+    buy(svc, date(2021, 3, 12), "240", "1102.40")
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.SELL,
+             trade_date=date(2026, 9, 19), quantity=Decimal("100"),
+             price=Decimal("1542.80"))
+    seeded.commit()
+
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.original_quantity == Decimal("240.0000")
+    assert lot.remaining_quantity == Decimal("140.0000")
+    assert lot.is_closed is False
