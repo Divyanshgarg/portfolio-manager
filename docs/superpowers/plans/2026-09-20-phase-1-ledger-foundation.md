@@ -745,6 +745,25 @@ def test_open_time_outranks_lot_id_for_same_date_lots():
     assert r.consumptions[0].cost_basis == money("1000.00")
 
 
+def test_an_undated_lot_sorts_after_a_dated_one_on_the_same_date():
+    """An undated lot has no claim to being the earliest of its date.
+
+    A datetime.min sentinel gave it one unconditionally, so lot_id never got
+    a say and an undated lot always jumped ahead.
+    """
+    from datetime import datetime, timezone
+
+    day = date(2022, 5, 10)
+    dated = LotOpen("aaa", day, quantity("10"), money("2000"),
+                    opened_at=datetime(2022, 5, 10, 15, 0, tzinfo=timezone.utc))
+    undated = LotOpen("zzz", day, quantity("10"), money("1000"))
+
+    r = match_fifo([undated, dated], quantity("10"), money("300"), date(2026, 1, 1))
+
+    assert r.consumptions[0].lot_id == "aaa"
+    assert r.consumptions[0].cost_basis == money("2000.00")
+
+
 def test_same_date_lots_consume_by_lot_id_whatever_the_input_order():
     """The (acquired_on, lot_id) sort makes same-day lots deterministic.
 
@@ -798,9 +817,12 @@ from decimal import Decimal
 
 from ledger.domain.money import ZERO, money, price, quantity
 
-# Sorts before any real timestamp, so lots with no recorded open time keep
-# their previous lot-id ordering rather than jumping ahead of dated ones.
-_NO_TIMESTAMP = datetime.min.replace(tzinfo=timezone.utc)
+# Sorts AFTER any real timestamp. A lot with no recorded open time has no
+# claim to being the earliest of its date, and datetime.min would give it one
+# unconditionally -- lot_id would never get a say. That mattered: a bonus lot
+# is zero-cost, so letting it jump ahead of the buy it derives from made a
+# later sale realize the maximum possible gain.
+_NO_TIMESTAMP = datetime.max.replace(tzinfo=timezone.utc)
 
 
 class InsufficientQuantity(Exception):
@@ -949,7 +971,7 @@ def match_fifo(
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/domain/test_fifo.py -v`
-Expected: all 13 tests PASS
+Expected: all 14 tests PASS
 
 - [ ] **Step 5: Add a property-based invariant test**
 
@@ -1173,7 +1195,7 @@ instead of rescaling.
 """
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from ledger.domain.fifo import LotOpen
@@ -1215,6 +1237,7 @@ def apply_bonus(
     ratio_to: int,
     ex_date: date,
     new_lot_id: str,
+    opened_at: datetime | None = None,
 ) -> tuple[LotOpen, ...]:
     """Add one zero-cost lot for a bonus of `ratio_to` new per `ratio_from` held.
 
@@ -1234,6 +1257,11 @@ def apply_bonus(
             acquired_on=ex_date,
             quantity=bonus_quantity,
             total_cost=ZERO,
+            # Dated so it sorts after the holding it derives from. A bonus
+            # issued on the same day as a buy must be consumed after it, not
+            # before -- it is zero-cost, so consuming it first would realize
+            # the largest possible gain.
+            opened_at=opened_at,
         ),
     )
 ```
@@ -1499,6 +1527,30 @@ def test_created_at_breaks_ties_within_a_rank():
     # lots, not events.
     assert r.consumptions[0].lot_id == "zzz"
     assert r.consumptions[0].cost_basis == money("1000.00")
+
+
+def test_a_same_day_bonus_is_consumed_after_the_buy_it_derives_from():
+    """A bonus lot is zero-cost, so consuming it first maximises the gain.
+
+    With the bonus lot undated and the sentinel sorting first, a later sale
+    took the bonus lot and realized 150000 instead of the correct 50000.
+    """
+    from datetime import datetime, timezone
+
+    at = datetime(2026, 1, 5, 10, 0, tzinfo=timezone.utc)
+    r = replay([
+        LedgerEvent("buy", TxnType.BUY, date(2026, 1, 5), "ACC1", "HDFCBANK",
+                    quantity("100"), money("1000"), ZERO, created_at=at),
+        LedgerEvent("bon", TxnType.BONUS, date(2026, 1, 5), "ACC1", "HDFCBANK",
+                    quantity("0"), money("0"), ZERO, ratio_from=1, ratio_to=1,
+                    created_at=datetime(2026, 1, 5, 11, 0, tzinfo=timezone.utc)),
+        ev("sell", TxnType.SELL, date(2026, 6, 1), "100", "1500"),
+    ])
+
+    c = r.consumptions[0]
+    assert c.lot_id == "buy"
+    assert c.cost_basis == money("100000.00")
+    assert c.realized_gain == money("50000.00")
 
 
 def test_replaying_twice_yields_identical_state():
@@ -1784,7 +1836,12 @@ def replay(
         elif e.txn_type is TxnType.BONUS:
             books[key] = list(
                 apply_bonus(
-                    lots, e.ratio_from, e.ratio_to, e.trade_date, new_lot_id=e.txn_id
+                    lots,
+                    e.ratio_from,
+                    e.ratio_to,
+                    e.trade_date,
+                    new_lot_id=e.txn_id,
+                    opened_at=e.created_at,
                 )
             )
             # A bonus leaves existing lots untouched and adds exactly one new
@@ -1863,7 +1920,7 @@ def replay(
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `.venv/bin/pytest backend/tests/domain/test_replay.py -v`
-Expected: all 25 tests PASS
+Expected: all 26 tests PASS
 
 - [ ] **Step 5: Run the whole domain suite to confirm nothing regressed**
 
