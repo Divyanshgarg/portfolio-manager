@@ -40,7 +40,7 @@ class RecomputeService:
                 txn_type=TxnType(r.txn_type),
                 trade_date=r.trade_date,
                 account_id=r.account_id,
-                instrument_id=r.instrument_id or "",
+                instrument_id=r.instrument_id,
                 quantity=Decimal(r.quantity),
                 price=Decimal(r.price),
                 fees=Decimal(r.fees),
