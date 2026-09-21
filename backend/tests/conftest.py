@@ -1,8 +1,14 @@
+import pathlib
+
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import text
 
-from ledger.db import SessionLocal, engine
-from ledger.models import Account, Base, Instrument
+from ledger.db import SessionLocal
+from ledger.models import Account, Instrument
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 TABLES = [
     "lot_consumptions", "tax_lots", "transactions",
@@ -12,7 +18,17 @@ TABLES = [
 
 @pytest.fixture(scope="session", autouse=True)
 def schema():
-    Base.metadata.create_all(engine)
+    """Migrate with Alembic rather than Base.metadata.create_all.
+
+    create_all cannot represent the append-only trigger: it is raw DDL inside a
+    migration with no ORM-metadata equivalent. On a fresh database create_all
+    would therefore build the tables WITHOUT the trigger, and the immutability
+    tests would be exercising a schema that differs from the one that ships.
+    The same gap widens for any future migration that alters a column or adds a
+    constraint. Running the migrations makes a green suite a statement about the
+    real schema.
+    """
+    command.upgrade(Config(str(REPO_ROOT / "alembic.ini")), "head")
     yield
 
 
