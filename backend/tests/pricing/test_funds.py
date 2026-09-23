@@ -1,0 +1,171 @@
+from datetime import date
+from decimal import Decimal
+
+import httpx
+import pytest
+
+from ledger.models import Instrument
+from ledger.pricing.amfi import AmfiNavAdapter, parse_navall
+from ledger.pricing.base import PriceSourceError
+from ledger.pricing.http import make_client
+from ledger.pricing.mfapi import MfapiHistoryAdapter, parse_mfapi
+
+# Real extracts from NAVAll.txt, 2026-09-23. The blank lines really are a
+# single space, and the file really uses CRLF. ’ is the curly apostrophe
+# the real heading carries.
+NAVALL_HEADER = "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date"
+FLEXI_DIRECT = "118955;INF179K01UT0;-;HDFC Flexi Cap Fund;Direct Plan;Growth Option;2243.014;22-Sep-2026"
+FLEXI_REGULAR = "101762;INF179K01608;-;HDFC Flexi Cap Fund;Regular Plan;Growth Option;2036.066;22-Sep-2026"
+TRAILING_DOT = "150939;INF209KB11P2;-;Aditya Birla Sun Life Crisil IBX 60:40 SDL+ AAA PSU APR 2026 Index Fund;;;10.;30-Apr-2026"
+WOUND_UP = "138336;INF223J01WZ1;-;PGIM India Corporate Bond Fund;;;24.9334;01-Aug-2016"
+NAVALL = "\r\n".join([
+    NAVALL_HEADER,
+    " ",
+    "Open Ended Schemes(Children’s Fund - Childrens' Fund)",
+    " ",
+    FLEXI_DIRECT, FLEXI_REGULAR, TRAILING_DOT, WOUND_UP,
+]) + "\r\n"
+
+# Real response from api.mfapi.in/mf/118955, 2026-09-23, trimmed to three points.
+MFAPI_118955 = (
+    '{"meta": {"fund_house": "HDFC Mutual Fund", "scheme_type": "Open Ended Schemes", '
+    '"scheme_category": "Equity Scheme - Flexi Cap Fund", "scheme_code": 118955, '
+    '"scheme_name": "HDFC Flexi Cap Fund - Direct Plan - Growth Option", '
+    '"isin_growth": "INF179K01UT0", "isin_div_reinvestment": null}, '
+    '"data": [{"date": "18-09-2026", "nav": "2242.75700"}, '
+    '{"date": "17-09-2026", "nav": "2226.71000"}, '
+    '{"date": "16-09-2026", "nav": "2216.85300"}], "status": "SUCCESS"}'
+)
+
+
+def client_for(handler):
+    return make_client(transport=httpx.MockTransport(handler))
+
+
+def test_navall_prices_a_scheme_by_its_code_on_the_navs_own_date():
+    quote = parse_navall(NAVALL)["118955"]
+
+    assert quote.close == Decimal("2243.0140")
+    assert quote.price_date == date(2026, 9, 22)
+    assert quote.source == "amfi"
+
+
+def test_navall_reads_a_nav_printed_with_a_trailing_dot():
+    assert parse_navall(NAVALL)["150939"].close == Decimal("10.0000")
+
+
+def test_navall_keeps_an_old_nav_under_its_own_date_not_today():
+    assert parse_navall(NAVALL)["138336"].price_date == date(2016, 8, 1)
+
+
+def test_navall_keeps_only_the_data_rows():
+    assert set(parse_navall(NAVALL)) == {"118955", "101762", "150939", "138336"}
+
+
+def test_navall_skips_a_row_with_the_wrong_field_count_or_no_nav():
+    seven_fields = FLEXI_DIRECT.replace(";Growth Option;", ";")
+    no_nav = FLEXI_REGULAR.replace(";2036.066;", ";N.A.;")
+    assert seven_fields.count(";") == 6
+
+    assert parse_navall("\r\n".join([NAVALL_HEADER, seven_fields, no_nav])) == {}
+
+
+def test_amfi_follows_the_redirect_to_the_portal():
+    """www.amfiindia.com answers with a 302 to portal.amfiindia.com."""
+    def handler(request):
+        if request.url.host == "www.amfiindia.com":
+            return httpx.Response(
+                302, headers={"location": "https://portal.amfiindia.com/spages/NAVAll.txt"}
+            )
+        return httpx.Response(200, content=NAVALL.encode("utf-8"))
+
+    quotes = AmfiNavAdapter(client_for(handler)).fetch_latest()
+
+    assert quotes["118955"].close == Decimal("2243.0140")
+
+
+def test_amfi_an_http_error_raises():
+    adapter = AmfiNavAdapter(client_for(lambda request: httpx.Response(500)))
+    with pytest.raises(PriceSourceError, match="500"):
+        adapter.fetch_latest()
+
+
+def test_amfi_a_page_with_no_nav_rows_raises():
+    adapter = AmfiNavAdapter(client_for(lambda request: httpx.Response(200, text="<html>maintenance</html>")))
+    with pytest.raises(PriceSourceError, match="no NAV rows"):
+        adapter.fetch_latest()
+
+
+def test_amfi_unreachable_raises():
+    def handler(request):
+        raise httpx.ConnectError("connection refused")
+
+    with pytest.raises(PriceSourceError, match="unreachable"):
+        AmfiNavAdapter(client_for(handler)).fetch_latest()
+
+
+@pytest.mark.parametrize("scheme_code, supported", [("118955", True), (None, False)])
+def test_fund_sources_price_an_instrument_with_a_scheme_code(scheme_code, supported):
+    instrument = Instrument(id="X", amfi_scheme_code=scheme_code, name="X",
+                            asset_class="EQUITY", valuation_method="MARKET_PRICE")
+    assert AmfiNavAdapter(None).supports(instrument) is supported
+    assert MfapiHistoryAdapter(None).supports(instrument) is supported
+
+
+def test_mfapi_history_is_oldest_first_with_navs_to_four_places():
+    quotes = parse_mfapi(MFAPI_118955)
+
+    assert [(q.price_date, q.close) for q in quotes] == [
+        (date(2026, 9, 16), Decimal("2216.8530")),
+        (date(2026, 9, 17), Decimal("2226.7100")),
+        (date(2026, 9, 18), Decimal("2242.7570")),
+    ]
+    assert {q.key for q in quotes} == {"118955"}
+    assert {q.source for q in quotes} == {"mfapi"}
+
+
+def test_mfapi_a_nav_sent_as_a_json_number_never_passes_through_a_float():
+    """Constructed. 1.00004999999999999999 rounds DOWN to 1.0000 exactly.
+
+    Through a float it becomes 1.00005, which rounds half-up to 1.0001, so
+    this fails unless the JSON is parsed with parse_float=Decimal.
+    """
+    text = MFAPI_118955.replace('"nav": "2242.75700"', '"nav": 1.00004999999999999999')
+
+    assert parse_mfapi(text)[-1].close == Decimal("1.0000")
+
+
+def test_mfapi_a_status_other_than_success_raises():
+    with pytest.raises(PriceSourceError, match="status"):
+        parse_mfapi(MFAPI_118955.replace('"SUCCESS"', '"FAIL"'))
+
+
+def test_mfapi_adapter_asks_for_the_scheme_and_returns_its_history():
+    requested = []
+
+    def handler(request):
+        requested.append(str(request.url))
+        return httpx.Response(200, text=MFAPI_118955)
+
+    quotes = MfapiHistoryAdapter(client_for(handler)).fetch_history("118955")
+
+    assert requested == ["https://api.mfapi.in/mf/118955"]
+    assert len(quotes) == 3
+
+
+def test_mfapi_an_answer_for_another_scheme_raises():
+    adapter = MfapiHistoryAdapter(client_for(lambda request: httpx.Response(200, text=MFAPI_118955)))
+    with pytest.raises(PriceSourceError, match="another scheme"):
+        adapter.fetch_history("101762")
+
+
+def test_mfapi_an_http_error_raises():
+    adapter = MfapiHistoryAdapter(client_for(lambda request: httpx.Response(404)))
+    with pytest.raises(PriceSourceError, match="404"):
+        adapter.fetch_history("118955")
+
+
+def test_mfapi_an_unreadable_response_raises():
+    adapter = MfapiHistoryAdapter(client_for(lambda request: httpx.Response(200, text="<html>")))
+    with pytest.raises(PriceSourceError, match="unreadable"):
+        adapter.fetch_history("118955")
