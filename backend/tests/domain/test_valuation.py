@@ -51,6 +51,19 @@ def test_market_value_is_quantity_times_price_and_gain_is_value_less_cost():
     assert v.stale is False
 
 
+def test_market_value_is_rounded_to_paise_half_up():
+    """market_value must be money() (2dp), never price() (4dp).
+
+    3 x 10.0005 = 30.0015, which rounds half-up to paise as 30.00. Rounded to
+    4dp instead (price()'s precision) it would stay 30.0015 -- a value that
+    would reach the wire as "30.0015" against a column typed Numeric(18, 2).
+    """
+    v = value_position(position(qty="3"), PricePoint(FRIDAY, price("10.0005")), FRIDAY)
+
+    assert v.market_value == money("30.00")
+    assert str(v.market_value) == "30.00"
+
+
 def test_a_friday_price_values_the_weekend_and_says_how_old_it_is():
     sunday = date(2026, 9, 20)
     [v] = value_positions([position()], prices({"HDFCBANK": {FRIDAY: "731.00"}}), sunday)
@@ -162,6 +175,25 @@ def test_a_summary_values_priced_holdings_and_counts_the_rest():
     assert total.cost_basis == money("90900.00")        # every position
     assert total.unrealized_gain == money("7820.00")    # 7720.00 + 100.00, priced positions only
     assert (total.positions, total.unpriced, total.stale) == (3, 1, 1)
+    assert str(total.market_value) == "88720.00"
+
+
+def test_a_summary_s_stale_count_is_not_the_unpriced_count():
+    """The fixture above has unpriced == stale == 1, which hides a mix-up
+
+    between the two counts. Here they differ: two unpriced positions and
+    only one stale one.
+    """
+    positions = [
+        position("10", "1000.00", "UNPRICED1"),
+        position("10", "1000.00", "UNPRICED2"),
+        position("10", "900.00", "STALE"),
+    ]
+    lookup = prices({"STALE": {date(2026, 9, 10): "100"}})
+
+    total = summarize(value_positions(positions, lookup, FRIDAY), FRIDAY)
+
+    assert (total.unpriced, total.stale) == (2, 1)
 
 
 def test_an_empty_portfolio_summarizes_to_zero():
@@ -171,3 +203,4 @@ def test_an_empty_portfolio_summarizes_to_zero():
         money("0"), money("0"), money("0"),
     )
     assert total.positions == 0
+    assert str(total.market_value) == str(total.cost_basis) == str(total.unrealized_gain) == "0.00"
