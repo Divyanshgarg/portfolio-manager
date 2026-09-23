@@ -94,6 +94,14 @@ def test_the_adapter_returns_only_the_requested_range():
     assert [q.price_date.day for q in quotes] == [18, 21]
 
 
+def test_a_length_mismatch_between_timestamps_and_closes_raises():
+    """Misaligned arrays would file closes under the wrong dates."""
+    text = NSEI_CHART.replace(", 23446.80078125]", "]")
+    adapter = YahooIndexAdapter(client_for(lambda request: httpx.Response(200, text=text)))
+    with pytest.raises(PriceSourceError, match="unreadable"):
+        adapter.fetch_history("^NSEI", date(2026, 9, 17), date(2026, 9, 23))
+
+
 def test_the_adapter_raises_on_an_http_error():
     adapter = YahooIndexAdapter(client_for(lambda request: httpx.Response(500)))
     with pytest.raises(PriceSourceError, match="500"):
