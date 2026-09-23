@@ -11,13 +11,15 @@ dependencies = [
     "pydantic>=2.10",
     "pydantic-settings>=2.7",
     "typer>=0.15",
+    "httpx>=0.28",
+    "tzdata>=2024.1",
 ]
 
 [project.scripts]
 ledger = "ledger.cli:app"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3", "pytest-cov>=6.0", "hypothesis>=6.122", "ruff>=0.8", "httpx>=0.28"]
+dev = ["pytest>=8.3", "pytest-cov>=6.0", "hypothesis>=6.122", "ruff>=0.8"]
 
 [build-system]
 requires = ["setuptools>=68"]
