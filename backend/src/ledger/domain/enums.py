@@ -72,3 +72,16 @@ QUANTITY_DECREASING = frozenset(
 RECEIPTS = QUANTITY_DECREASING | frozenset(
     {TxnType.DIVIDEND, TxnType.INTEREST, TxnType.WITHDRAWAL}
 )
+
+
+class FetchOutcome(StrEnum):
+    """What a price source said about one date. See the Phase 2a spec §3.
+
+    Only a 404 for a date strictly in the past is NO_TRADING. A 404 for today
+    means "not yet published" and is not recorded at all, and anything else
+    that goes wrong is FAILED and retried.
+    """
+
+    OK = "ok"
+    NO_TRADING = "no_trading"
+    FAILED = "failed"

@@ -18,3 +18,6 @@ class InstrumentRepository:
     def by_isin(self, isin: str) -> Instrument | None:
         stmt = select(Instrument).where(Instrument.isin == isin)
         return self.session.scalar(stmt)
+
+    def list_all(self) -> list[Instrument]:
+        return list(self.session.scalars(select(Instrument).order_by(Instrument.name)))

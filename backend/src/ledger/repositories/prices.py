@@ -1,0 +1,139 @@
+from collections.abc import Iterable
+from datetime import date
+from decimal import Decimal
+from typing import NamedTuple
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from ledger.domain.enums import FetchOutcome
+from ledger.models import DailyPrice, PriceFetchLog
+
+_PRICE_COLUMNS = (
+    DailyPrice.instrument_id,
+    DailyPrice.price_date,
+    DailyPrice.close,
+    DailyPrice.source,
+)
+
+
+class StoredPrice(NamedTuple):
+    instrument_id: str
+    price_date: date
+    close: Decimal
+    source: str
+
+
+def _stored(row) -> StoredPrice:
+    return StoredPrice(row.instrument_id, row.price_date, Decimal(row.close), row.source)
+
+
+class PriceRepository:
+    """Reads select COLUMNS, never DailyPrice entities.
+
+    SessionLocal uses expire_on_commit=False and writes go through a Core
+    upsert, which bypasses the identity map. Returning entities would let a
+    read after an upsert hand back a cached object with the old close, even
+    across a commit.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def upsert(
+        self, instrument_id: str, price_date: date, close: Decimal, source: str
+    ) -> None:
+        """Insert a price, or replace the one already stored for that day.
+
+        A re-fetch wins, so a correction the exchange publishes later
+        replaces the earlier figure.
+        """
+        stmt = insert(DailyPrice).values(
+            instrument_id=instrument_id,
+            price_date=price_date,
+            close=close,
+            source=source,
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[DailyPrice.instrument_id, DailyPrice.price_date],
+            set_={
+                "close": stmt.excluded.close,
+                "source": stmt.excluded.source,
+                "fetched_at": func.now(),
+            },
+        )
+        self.session.execute(stmt)
+
+    def latest_on_or_before(self, instrument_id: str, on: date) -> StoredPrice | None:
+        stmt = (
+            select(*_PRICE_COLUMNS)
+            .where(DailyPrice.instrument_id == instrument_id, DailyPrice.price_date <= on)
+            .order_by(DailyPrice.price_date.desc())
+            .limit(1)
+        )
+        row = self.session.execute(stmt).first()
+        return None if row is None else _stored(row)
+
+    def history(self, instrument_id: str, start: date, end: date) -> list[StoredPrice]:
+        stmt = (
+            select(*_PRICE_COLUMNS)
+            .where(
+                DailyPrice.instrument_id == instrument_id,
+                DailyPrice.price_date >= start,
+                DailyPrice.price_date <= end,
+            )
+            .order_by(DailyPrice.price_date)
+        )
+        return [_stored(r) for r in self.session.execute(stmt)]
+
+    def up_to(self, instrument_ids: Iterable[str], end: date) -> list[StoredPrice]:
+        """Every stored price for these instruments on or before `end`.
+
+        For building an in-memory index when valuing many dates at once,
+        instead of one query per position per day.
+        """
+        ids = list(instrument_ids)
+        if not ids:
+            return []
+        stmt = (
+            select(*_PRICE_COLUMNS)
+            .where(DailyPrice.instrument_id.in_(ids), DailyPrice.price_date <= end)
+            .order_by(DailyPrice.instrument_id, DailyPrice.price_date)
+        )
+        return [_stored(r) for r in self.session.execute(stmt)]
+
+
+class FetchLogRepository:
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def record(
+        self,
+        source: str,
+        fetch_date: date,
+        outcome: FetchOutcome,
+        detail: str | None = None,
+    ) -> None:
+        stmt = insert(PriceFetchLog).values(
+            source=source,
+            fetch_date=fetch_date,
+            outcome=outcome.value,
+            detail=detail[:500] if detail else None,
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[PriceFetchLog.source, PriceFetchLog.fetch_date],
+            set_={
+                "outcome": stmt.excluded.outcome,
+                "detail": stmt.excluded.detail,
+                "checked_at": func.now(),
+            },
+        )
+        self.session.execute(stmt)
+
+    def outcome_for(self, source: str, fetch_date: date) -> FetchOutcome | None:
+        stmt = select(PriceFetchLog.outcome).where(
+            PriceFetchLog.source == source, PriceFetchLog.fetch_date == fetch_date
+        )
+        value = self.session.scalar(stmt)
+        return None if value is None else FetchOutcome(value)

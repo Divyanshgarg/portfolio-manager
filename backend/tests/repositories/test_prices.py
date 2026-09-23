@@ -1,0 +1,126 @@
+from datetime import date
+from decimal import Decimal
+
+from ledger.domain.enums import FetchOutcome
+from ledger.models import Instrument
+from ledger.repositories.instruments import InstrumentRepository
+from ledger.repositories.prices import FetchLogRepository, PriceRepository
+
+
+def test_upsert_stores_a_price(seeded):
+    repo = PriceRepository(seeded)
+    repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("731.00"), "nse-udiff")
+    seeded.commit()
+
+    got = repo.latest_on_or_before("HDFCBANK", date(2026, 9, 18))
+    assert got.close == Decimal("731.0000")
+    assert got.source == "nse-udiff"
+    assert got.price_date == date(2026, 9, 18)
+
+
+def test_a_second_upsert_for_the_same_day_replaces_the_first(seeded):
+    """Reads BETWEEN the writes, so a stale identity-map object would show.
+
+    With expire_on_commit=False and a Core upsert, returning ORM objects
+    would hand back the cached 731.0000 on the second read.
+    """
+    repo = PriceRepository(seeded)
+    repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("731.00"), "nse-udiff")
+    seeded.commit()
+    assert repo.latest_on_or_before("HDFCBANK", date(2026, 9, 18)).close == Decimal("731.0000")
+
+    repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("733.80"), "nse-udiff")
+    seeded.commit()
+    assert repo.latest_on_or_before("HDFCBANK", date(2026, 9, 18)).close == Decimal("733.8000")
+    assert len(repo.history("HDFCBANK", date(2026, 9, 1), date(2026, 9, 30))) == 1
+
+
+def test_a_friday_price_is_carried_across_the_weekend(seeded):
+    repo = PriceRepository(seeded)
+    repo.upsert("HDFCBANK", date(2026, 9, 17), Decimal("713.00"), "nse-udiff")  # Thu
+    repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("731.00"), "nse-udiff")  # Fri
+    repo.upsert("HDFCBANK", date(2026, 9, 21), Decimal("739.50"), "nse-udiff")  # Mon
+    seeded.commit()
+
+    sunday = repo.latest_on_or_before("HDFCBANK", date(2026, 9, 20))
+    assert sunday.price_date == date(2026, 9, 18)
+    assert sunday.close == Decimal("731.0000")
+
+
+def test_there_is_no_price_before_the_first_one(seeded):
+    repo = PriceRepository(seeded)
+    repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("731.00"), "nse-udiff")
+    seeded.commit()
+
+    assert repo.latest_on_or_before("HDFCBANK", date(2026, 9, 17)) is None
+
+
+def test_history_is_bounded_on_both_ends_and_ordered(seeded):
+    repo = PriceRepository(seeded)
+    for day, close in ((21, "739.50"), (16, "700.00"), (18, "731.00"), (25, "750.00"), (17, "713.00")):
+        repo.upsert("HDFCBANK", date(2026, 9, day), Decimal(close), "nse-udiff")
+    seeded.commit()
+
+    got = repo.history("HDFCBANK", date(2026, 9, 17), date(2026, 9, 21))
+    assert [p.price_date.day for p in got] == [17, 18, 21]
+
+
+def test_up_to_returns_only_the_requested_instruments_on_or_before_the_date(seeded):
+    seeded.add(Instrument(id="INFY", isin="INE009A01021", symbol="INFY", name="Infosys",
+                          asset_class="EQUITY", valuation_method="MARKET_PRICE", currency="INR"))
+    seeded.add(Instrument(id="TCS", isin="INE467B01029", symbol="TCS", name="TCS",
+                          asset_class="EQUITY", valuation_method="MARKET_PRICE", currency="INR"))
+    seeded.commit()
+    repo = PriceRepository(seeded)
+    for iid in ("HDFCBANK", "INFY", "TCS"):
+        repo.upsert(iid, date(2026, 9, 17), Decimal("1"), "nse-udiff")
+        repo.upsert(iid, date(2026, 9, 18), Decimal("2"), "nse-udiff")
+    seeded.commit()
+
+    got = repo.up_to(["HDFCBANK", "INFY"], date(2026, 9, 17))
+    assert sorted((p.instrument_id, p.price_date.day) for p in got) == [
+        ("HDFCBANK", 17), ("INFY", 17),
+    ]
+    assert repo.up_to([], date(2026, 9, 18)) == []
+
+
+def test_the_fetch_log_records_and_reports_an_outcome(seeded):
+    log = FetchLogRepository(seeded)
+    assert log.outcome_for("nse", date(2026, 9, 19)) is None
+
+    log.record("nse", date(2026, 9, 19), FetchOutcome.NO_TRADING)
+    seeded.commit()
+
+    assert log.outcome_for("nse", date(2026, 9, 19)) is FetchOutcome.NO_TRADING
+
+
+def test_recording_a_day_again_replaces_its_outcome(seeded):
+    """A failed day that later succeeds must stop reading as failed."""
+    log = FetchLogRepository(seeded)
+    log.record("nse", date(2026, 9, 18), FetchOutcome.FAILED, "HTTP 503")
+    seeded.commit()
+    assert log.outcome_for("nse", date(2026, 9, 18)) is FetchOutcome.FAILED
+
+    log.record("nse", date(2026, 9, 18), FetchOutcome.OK)
+    seeded.commit()
+    assert log.outcome_for("nse", date(2026, 9, 18)) is FetchOutcome.OK
+
+
+def test_fetch_log_outcomes_are_kept_per_source(seeded):
+    log = FetchLogRepository(seeded)
+    log.record("nse", date(2026, 9, 18), FetchOutcome.OK)
+    seeded.commit()
+
+    assert log.outcome_for("nse", date(2026, 9, 18)) is FetchOutcome.OK
+    assert log.outcome_for("amfi", date(2026, 9, 18)) is None
+
+
+def test_list_all_instruments_is_ordered_by_name(seeded):
+    seeded.add(Instrument(id="AAA", name="Aardvark Ltd", asset_class="EQUITY",
+                          valuation_method="MARKET_PRICE", currency="INR"))
+    seeded.add(Instrument(id="ZZZ", name="Zebra Ltd", asset_class="EQUITY",
+                          valuation_method="MARKET_PRICE", currency="INR"))
+    seeded.commit()
+
+    names = [i.name for i in InstrumentRepository(seeded).list_all()]
+    assert names == ["Aardvark Ltd", "HDFC Bank", "Zebra Ltd"]
