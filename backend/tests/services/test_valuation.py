@@ -1,0 +1,180 @@
+from datetime import date, timedelta
+from decimal import Decimal
+
+from sqlalchemy import select
+from typer.testing import CliRunner
+
+from ledger import cli
+from ledger.domain.enums import TxnType
+from ledger.domain.valuation import PricePoint
+from ledger.models import DailyValuation, Instrument
+from ledger.repositories.prices import PriceRepository
+from ledger.services.ledger_service import LedgerService
+from ledger.services.valuation import PriceIndex, ValuationService
+
+THURSDAY, FRIDAY, SATURDAY, SUNDAY = (date(2026, 9, d) for d in (17, 18, 19, 20))
+
+
+def book(session, txn_type, day, qty, px, instrument_id="HDFCBANK"):
+    LedgerService(session).book(
+        account_id="ACC1", instrument_id=instrument_id, txn_type=txn_type,
+        trade_date=day, quantity=Decimal(qty), price=Decimal(px),
+    )
+
+
+def price(session, day, close, instrument_id="HDFCBANK"):
+    PriceRepository(session).upsert(instrument_id, day, Decimal(close), "nse-udiff")
+
+
+def rows(session):
+    """By column, not entity: see the task notes on the identity map."""
+    return session.execute(
+        select(DailyValuation.valuation_date, DailyValuation.instrument_id,
+               DailyValuation.price_date, DailyValuation.market_value,
+               DailyValuation.cost_basis)
+        .order_by(DailyValuation.valuation_date, DailyValuation.instrument_id)
+    ).all()
+
+
+def test_the_in_memory_index_agrees_with_the_database_on_every_date(seeded):
+    for day, close in ((10, "700.00"), (11, "705.00"), (15, "713.00"), (18, "731.00")):
+        price(seeded, date(2026, 9, day), close)
+    seeded.commit()
+    repo = PriceRepository(seeded)
+    index = PriceIndex(repo.up_to(["HDFCBANK"], date(2026, 9, 30)))
+
+    for n in range(25):
+        day = date(2026, 9, 5) + timedelta(days=n)
+        stored = repo.latest_on_or_before("HDFCBANK", day)
+        expected = None if stored is None else PricePoint(stored.price_date, stored.close)
+        assert index.lookup("HDFCBANK", day) == expected, day
+    assert index.lookup("UNKNOWN", FRIDAY) is None
+
+
+def test_value_as_of_values_the_ledger_at_the_latest_as_traded_price(seeded):
+    book(seeded, TxnType.BUY, date(2026, 9, 1), "100", "700.00")
+    price(seeded, FRIDAY, "731.00")
+    seeded.commit()
+
+    [v] = ValuationService(seeded).value_as_of(SUNDAY)
+
+    assert v.price_date == FRIDAY
+    assert v.market_value == Decimal("73100.00")
+    assert v.cost_basis == Decimal("70000.00")
+    assert v.unrealized_gain == Decimal("3100.00")
+
+
+def test_value_as_of_replays_the_ledger_as_of_that_date(seeded):
+    book(seeded, TxnType.BUY, date(2026, 9, 1), "100", "700.00")
+    book(seeded, TxnType.SELL, SATURDAY, "40", "735.00")
+    price(seeded, FRIDAY, "731.00")
+    seeded.commit()
+    svc = ValuationService(seeded)
+
+    assert svc.value_as_of(FRIDAY)[0].quantity == Decimal("100.0000")
+    assert svc.value_as_of(SUNDAY)[0].quantity == Decimal("60.0000")
+
+
+def test_rebuild_writes_every_calendar_day_carrying_fridays_price_over_the_weekend(seeded):
+    book(seeded, TxnType.BUY, THURSDAY, "100", "700.00")
+    price(seeded, THURSDAY, "713.00")
+    price(seeded, FRIDAY, "731.00")
+    seeded.commit()
+
+    report = ValuationService(seeded).rebuild_daily(start=THURSDAY, end=SUNDAY)
+    seeded.commit()
+
+    assert (report.days, report.rows) == (4, 4)
+    assert [(r.valuation_date, r.price_date, r.market_value) for r in rows(seeded)] == [
+        (THURSDAY, THURSDAY, Decimal("71300.00")),
+        (FRIDAY, FRIDAY, Decimal("73100.00")),
+        (SATURDAY, FRIDAY, Decimal("73100.00")),
+        (SUNDAY, FRIDAY, Decimal("73100.00")),
+    ]
+
+
+def test_rebuild_replaces_its_range_and_nothing_outside_it(seeded):
+    book(seeded, TxnType.BUY, THURSDAY, "100", "700.00")
+    price(seeded, THURSDAY, "713.00")
+    price(seeded, FRIDAY, "731.00")
+    seeded.commit()
+    svc = ValuationService(seeded)
+    svc.rebuild_daily(start=THURSDAY, end=SUNDAY)
+    seeded.commit()
+
+    price(seeded, SATURDAY, "740.00")    # e.g. a special Saturday session, fetched later
+    seeded.commit()
+    svc.rebuild_daily(start=SATURDAY, end=SUNDAY)
+    seeded.commit()
+
+    assert [(r.valuation_date, r.market_value) for r in rows(seeded)] == [
+        (THURSDAY, Decimal("71300.00")),
+        (FRIDAY, Decimal("73100.00")),
+        (SATURDAY, Decimal("74000.00")),
+        (SUNDAY, Decimal("74000.00")),
+    ]
+
+
+def test_rebuild_keeps_an_unpriced_holding_with_its_cost(seeded):
+    seeded.add(Instrument(id="INFY", isin="INE009A01021", name="Infosys", asset_class="EQUITY",
+                          valuation_method="MARKET_PRICE", currency="INR"))
+    seeded.commit()
+    book(seeded, TxnType.BUY, FRIDAY, "10", "1000.00", instrument_id="INFY")
+    seeded.commit()
+
+    ValuationService(seeded).rebuild_daily(start=FRIDAY, end=FRIDAY)
+    seeded.commit()
+
+    [row] = rows(seeded)
+    assert row.instrument_id == "INFY"
+    assert row.market_value is None
+    assert row.cost_basis == Decimal("10000.00")
+
+
+def test_rebuild_writes_nothing_for_days_before_the_first_trade(seeded):
+    book(seeded, TxnType.BUY, THURSDAY, "100", "700.00")
+    seeded.commit()
+
+    report = ValuationService(seeded).rebuild_daily(start=date(2026, 9, 15), end=FRIDAY)
+
+    assert (report.days, report.rows) == (4, 2)
+
+
+def test_rebuild_starts_at_the_first_trade_by_default(seeded):
+    book(seeded, TxnType.BUY, THURSDAY, "100", "700.00")
+    seeded.commit()
+
+    report = ValuationService(seeded).rebuild_daily(end=SUNDAY)
+
+    assert report.start == THURSDAY
+    assert report.days == 4
+
+
+def test_rebuild_of_an_empty_ledger_writes_nothing(seeded):
+    report = ValuationService(seeded).rebuild_daily(end=SUNDAY)
+
+    assert (report.start, report.days, report.rows) == (None, 0, 0)
+
+
+def test_positions_prints_market_value_on_the_requested_date(seeded):
+    book(seeded, TxnType.BUY, date(2026, 9, 1), "100", "700.00")
+    price(seeded, FRIDAY, "731.00")
+    seeded.commit()
+
+    result = CliRunner().invoke(cli.app, ["positions", "--as-of", "2026-09-20"])
+
+    assert result.exit_code == 0, result.output
+    assert "value=      73100.00" in result.output
+    assert "on=2026-09-18" in result.output
+    assert result.output.splitlines()[-1].startswith("total")
+
+
+def test_valuations_rebuild_reports_what_it_wrote(seeded):
+    book(seeded, TxnType.BUY, THURSDAY, "100", "700.00")
+    seeded.commit()
+
+    result = CliRunner().invoke(cli.app, ["valuations", "rebuild", "--from", "2026-09-17", "--to", "2026-09-20"])
+
+    assert result.exit_code == 0, result.output
+    assert "days=4 rows=4" in result.output
+    assert len(rows(seeded)) == 4

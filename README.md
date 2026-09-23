@@ -7,7 +7,9 @@ stored as facts — they are computed from the transactions and can be rebuilt
 at any time. A correction is never an edit; it is a reversing entry, and both
 rows stay in the ledger forever.
 
-Phase 1 has no prices, no returns and no tax engine yet. Those are Phases 2–4.
+Phase 2a adds market prices. Every equity, ETF and mutual fund can be valued
+on any date, from free public sources. There are no returns and no tax engine
+yet; those are Phases 3 and 4.
 
 ---
 
@@ -29,6 +31,7 @@ colima start                      # only if `docker ps` fails
 docker compose up -d --wait       # Postgres on :5432
 .venv/bin/alembic upgrade head    # create schema + append-only trigger
 .venv/bin/python scripts/seed_demo.py
+.venv/bin/ledger prices fetch     # needs internet; the last week of prices
 .venv/bin/uvicorn ledger.api.app:app --port 8000 --reload
 ```
 
@@ -124,6 +127,45 @@ That is a trigger, not application code — nothing can route around it.
 
 ---
 
+## Market prices
+
+```bash
+.venv/bin/ledger prices fetch                        # the last week, from every source
+.venv/bin/ledger prices backfill --from 2021-03-01   # history; resumable
+.venv/bin/ledger valuations rebuild                  # the daily series, from the first trade
+.venv/bin/ledger positions --as-of 2025-03-31        # holdings at market value on a date
+```
+
+| Holding | Priced from | Needs on the instrument |
+|---|---|---|
+| NSE equity, ETF or SGB | NSE bhavcopy, as traded | `exchange = "NSE"` and an `isin` |
+| Mutual fund | AMFI (latest NAV), mfapi.in (history) | `amfi_scheme_code` |
+| Benchmark index | Yahoo Finance | `exchange = "INDEX"` and a `symbol`, such as `^NSEI` |
+
+**Prices are stored as traded, never adjusted** for later splits or bonuses.
+The ledger already applies those to quantity, so an adjusted price would count
+each one twice and halve every earlier valuation. That is why Yahoo, whose
+equity prices are adjusted, is used only for indices.
+
+**Backfill is slow, and safe to interrupt.** It downloads one bhavcopy per
+calendar day, pausing between requests, so five years takes around half an
+hour. The fetch log records each day as it completes; a re-run skips those and
+retries any that failed.
+
+Both commands end by naming any holding they could not price. *No price
+source* means the instrument lacks a field from the table above. *No price
+found* means its source answered, but not for it: check the ISIN or scheme
+code.
+
+`positions` marks a price older than 5 days as `STALE`. A holding with no
+price still appears, with its cost and a dash for its value.
+
+After adding an instrument, backfill its dates with `--force`. The fetch log
+is kept per day, not per instrument, so a plain backfill would skip days
+already fetched for other holdings.
+
+Re-running `seed_demo.py` erases fetched prices with everything else.
+
 ## The demo data
 
 `scripts/seed_demo.py` loads one Zerodha account and two holdings, chosen so
@@ -136,17 +178,23 @@ each entry shows something a plain holdings table could not do.
 | HDFC Bank: ₹5,000 dividend, ₹500 TDS | an amount with no quantity; nets to ₹4,500 |
 | Infosys: 150 @ ₹1,050.50, then a 1:2 split | 150 units become 300, cost stays exactly ₹1,57,575 |
 | Infosys: a 9,999-unit "fat finger", then its reversal | both rows live in the ledger; neither affects any position |
+| HDFC Flexi Cap Fund: 65.4321 units | a mutual fund, in fractional units |
+| NIFTY 50 | a benchmark: priced, never held |
 
-After seeding, `ledger positions` shows:
+After seeding, and before any prices are fetched, `ledger positions` shows
+each holding at cost, with a dash for its value:
 
 ```
-ZERODHA    HDFCBANK       qty=      120.0000 cost=       158244.00
-ZERODHA    INFY           qty=      300.0000 cost=       157575.00
+ZERODHA    HDFCBANK       qty=      120.0000 cost=     158244.00 price=           - on=         - value=             - gain=           -
+ZERODHA    HDFCFLEXI      qty=       65.4321 cost=      99987.77 price=           - on=         - value=             - gain=           -
+ZERODHA    INFY           qty=      300.0000 cost=     157575.00 price=           - on=         - value=             - gain=           -
+total      value=          0.00 cost=     415806.77 gain=        0.00 unpriced=3 stale=0
 ```
 
 420 HDFC Bank bought and 300 sold leaves 120. Infosys is 300 units after the
 split, at the same total cost as the 150 units bought — a split changes how
-many units you hold, never what you paid.
+many units you hold, never what you paid. Run `ledger prices fetch` and the
+dashes fill in.
 
 ---
 
@@ -174,7 +222,9 @@ backend/src/ledger/
     replay.py    turns the transaction ledger into lots and positions
   models/        SQLAlchemy ORM, all money columns NUMERIC
   repositories/  persistence only, and they never commit
-  services/      booking, corrections, recompute
+  clock.py       the one place the application reads the clock
+  pricing/       price-source adapters: NSE, AMFI, mfapi, Yahoo (indices only)
+  services/      booking, corrections, recompute, prices, valuation
   api/           FastAPI routers
 docs/superpowers/
   specs/         the design this was built from

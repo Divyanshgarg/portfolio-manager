@@ -9,6 +9,8 @@ table could not:
   * a 1:2 split, which must conserve cost exactly
   * a mistake and its reversing entry, which must leave no trace in the
     derived state while remaining visible in the ledger
+  * a mutual fund held in fractional units, and a benchmark index that is
+    priced but never held
 
 Run it against an empty database:
 
@@ -26,7 +28,12 @@ from ledger.models import Account, CorporateAction, Instrument
 from ledger.services.ledger_service import LedgerService
 from ledger.services.recompute import RecomputeService
 
+# price_fetch_log has no foreign key, so CASCADE would not reach it. Left
+# behind, it would tell backfill every day was already fetched while the
+# prices themselves had been truncated with the instruments, and backfill
+# would never fetch them again.
 TABLES = (
+    "daily_valuations, prices, price_fetch_log, "
     "lot_consumptions, tax_lots, transactions, "
     "corporate_actions, instruments, accounts"
 )
@@ -68,6 +75,27 @@ def main() -> None:
                     name="Infosys",
                     asset_class="EQUITY",
                     sub_class="LARGE_CAP",
+                    valuation_method="MARKET_PRICE",
+                    currency="INR",
+                ),
+                Instrument(
+                    id="HDFCFLEXI",
+                    isin="INF179K01UT0",
+                    amfi_scheme_code="118955",
+                    name="HDFC Flexi Cap Fund - Direct Growth",
+                    asset_class="EQUITY",
+                    sub_class="FLEXI_CAP",
+                    valuation_method="MARKET_PRICE",
+                    currency="INR",
+                ),
+                # A benchmark: priced, but never held. It exists to carry a
+                # price series for Phase 3 to compare returns against.
+                Instrument(
+                    id="NIFTY50",
+                    symbol="^NSEI",
+                    exchange="INDEX",
+                    name="NIFTY 50",
+                    asset_class="EQUITY",
                     valuation_method="MARKET_PRICE",
                     currency="INR",
                 ),
@@ -131,6 +159,14 @@ def main() -> None:
         session.add(action)
         session.commit()
         svc.apply_corporate_action(action)
+        session.commit()
+
+        # A mutual fund, bought in fractional units as funds allot them.
+        svc.book(
+            account_id="ZERODHA", instrument_id="HDFCFLEXI", txn_type=TxnType.BUY,
+            trade_date=date(2024, 1, 15), quantity=Decimal("65.4321"),
+            price=Decimal("1528.1150"), notes="lump sum into a flexi-cap fund",
+        )
         session.commit()
 
         # A mistake, and its correction. The ledger keeps both rows forever;

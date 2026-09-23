@@ -30,7 +30,7 @@ from ledger.models import Account, Instrument  # noqa: E402
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 TABLES = [
-    "prices", "price_fetch_log",
+    "daily_valuations", "prices", "price_fetch_log",
     "lot_consumptions", "tax_lots", "transactions",
     "corporate_actions", "instruments", "accounts",
 ]

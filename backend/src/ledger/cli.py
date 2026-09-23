@@ -4,14 +4,17 @@ import typer
 
 from ledger.clock import today_in_india
 from ledger.db import SessionLocal
-from ledger.domain.replay import replay
+from ledger.domain.valuation import PositionValue, summarize
 from ledger.pricing.http import make_client
 from ledger.services.pricing import FetchReport, build_price_service
 from ledger.services.recompute import RecomputeService
+from ledger.services.valuation import ValuationService
 
 app = typer.Typer(help="Ledger portfolio manager")
 prices_app = typer.Typer(help="Fetch market prices into the price store.")
 app.add_typer(prices_app, name="prices")
+valuations_app = typer.Typer(help="The materialised daily valuation series.")
+app.add_typer(valuations_app, name="valuations")
 
 _DATE = ["%Y-%m-%d"]
 
@@ -30,15 +33,33 @@ def recompute(instrument: str | None = typer.Option(None, help="Limit to one ins
 
 
 @app.command()
-def positions() -> None:
-    """Print current open positions derived from the ledger."""
+def positions(
+    as_of: datetime | None = typer.Option(None, "--as-of", formats=_DATE, help="Value on this date [today]"),
+) -> None:
+    """Print open positions at market value on a date."""
+    day = as_of.date() if as_of else today_in_india()
     with SessionLocal() as session:
-        result = replay(RecomputeService(session).ledger_events())
-    for p in result.positions:
-        typer.echo(
-            f"{p.account_id:10} {p.instrument_id:14} "
-            f"qty={p.quantity:>14} cost={p.cost_basis:>16}"
-        )
+        values = ValuationService(session).value_as_of(day)
+    for v in values:
+        typer.echo(_position_line(v))
+    total = summarize(values, day)
+    typer.echo(
+        f"total      value={total.market_value:>14} cost={total.cost_basis:>14} "
+        f"gain={total.unrealized_gain:>12} unpriced={total.unpriced} stale={total.stale}"
+    )
+
+
+def _dash(value: object) -> str:
+    return "-" if value is None else str(value)
+
+
+def _position_line(v: PositionValue) -> str:
+    return (
+        f"{v.account_id:10} {v.instrument_id:14} qty={v.quantity:>14} "
+        f"cost={v.cost_basis:>14} price={_dash(v.price):>12} on={_dash(v.price_date):>10} "
+        f"value={_dash(v.market_value):>14} gain={_dash(v.unrealized_gain):>12}"
+        + ("  STALE" if v.stale else "")
+    )
 
 
 @prices_app.command("fetch")
@@ -82,6 +103,22 @@ def _print_fetch_report(report: FetchReport) -> None:
         typer.echo(f"no price found: {instrument_id} (check its ISIN or scheme code)")
     if report.failures:
         raise typer.Exit(code=1)
+
+
+@valuations_app.command("rebuild")
+def valuations_rebuild(
+    start: datetime | None = typer.Option(None, "--from", formats=_DATE, help="First day [first trade]"),
+    end: datetime | None = typer.Option(None, "--to", formats=_DATE, help="Last day [today]"),
+) -> None:
+    """Recompute daily_valuations from the ledger and the price store."""
+    with SessionLocal() as session:
+        report = ValuationService(session).rebuild_daily(
+            start=start.date() if start else None,
+            end=end.date() if end else today_in_india(),
+        )
+        session.commit()
+    span = f" from {report.start} to {report.end}" if report.start else ""
+    typer.echo(f"days={report.days} rows={report.rows}{span}")
 
 
 if __name__ == "__main__":
