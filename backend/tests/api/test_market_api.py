@@ -133,3 +133,53 @@ def test_a_range_that_ends_before_it_starts_is_rejected(client, path):
     r = client.get(path, params={"from": "2026-09-18", "to": "2026-09-17"})
 
     assert r.status_code == 422
+
+
+def test_valuations_default_window_reaches_back_a_year(client, market, monkeypatch):
+    """358 days after Thursday: inside the 365-day default, outside a 30-day one."""
+    ValuationService(market).rebuild_daily(start=THURSDAY, end=FRIDAY)
+    market.commit()
+    monkeypatch.setattr("ledger.api.deps.today_in_india", lambda: date(2027, 9, 10))
+
+    r = client.get("/valuations")
+
+    assert r.status_code == 200
+    assert [row["valuation_date"] for row in r.json()] == ["2026-09-17", "2026-09-18"]
+
+
+def test_valuations_default_window_ends_today_in_india(client, market, monkeypatch):
+    ValuationService(market).rebuild_daily(start=THURSDAY, end=FRIDAY)
+    market.commit()
+    monkeypatch.setattr("ledger.api.deps.today_in_india", lambda: THURSDAY)
+
+    r = client.get("/valuations")
+
+    assert r.status_code == 200
+    assert [row["valuation_date"] for row in r.json()] == ["2026-09-17"]
+
+
+@pytest.mark.parametrize("path", ["/valuations", "/prices/HDFCBANK"])
+def test_a_single_day_window_is_accepted(client, market, path):
+    ValuationService(market).rebuild_daily(start=THURSDAY, end=THURSDAY)
+    market.commit()
+
+    r = client.get(path, params={"from": "2026-09-17", "to": "2026-09-17"})
+
+    assert r.status_code == 200
+    assert len(r.json()) == 1
+
+
+def test_a_day_with_every_position_unpriced_totals_zero_not_an_error(client, market):
+    """2026-09-10: after both purchases (2026-09-01), before any price (from 2026-09-17)."""
+    day = date(2026, 9, 10)
+    ValuationService(market).rebuild_daily(start=day, end=day)
+    market.commit()
+
+    r = client.get("/valuations", params={"from": "2026-09-10", "to": "2026-09-10"})
+
+    assert r.status_code == 200
+    assert r.json() == [{
+        "valuation_date": "2026-09-10", "market_value": "0.00", "cost_basis": "80000.00",
+        "unrealized_gain": "0.00", "positions": 2, "unpriced": 2,
+    }]
+    assert on_the_wire(r.text, "market_value", '"0.00"')
