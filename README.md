@@ -179,32 +179,37 @@ Re-running `seed_demo.py` erases fetched prices with everything else.
 ## The demo data
 
 `scripts/seed_demo.py` loads one Zerodha account and two holdings, chosen so
-each entry shows something a plain holdings table could not do.
+each entry shows something a plain holdings table could not do. Every trade
+is dated on a real trading day at HDFC Bank's or Infosys's real NSE close,
+and both bonuses are the real ones each stock paid, at the real ex-date — so
+the demo reads true once real prices are fetched.
 
 | What | Why it is there |
 |---|---|
-| HDFC Bank: 240 @ ₹1,102.40, then 180 @ ₹1,318.60 | two lots at different costs |
-| HDFC Bank: sell 300 @ ₹1,542.80 | FIFO spans both lots — the first is consumed whole, the second partially |
+| HDFC Bank: 240 @ ₹1,551.95, then 180 @ ₹1,649.90 | two lots at different costs |
+| HDFC Bank: sell 300 @ ₹2,012.20 | FIFO spans both lots — the first is consumed whole, the second partially |
+| HDFC Bank: a real 1:1 bonus (ex-date 2025-08-26) | doubles the remaining units at zero cost; cost is conserved exactly |
 | HDFC Bank: ₹5,000 dividend, ₹500 TDS | an amount with no quantity; nets to ₹4,500 |
-| Infosys: 150 @ ₹1,050.50, then a 1:2 split | 150 units become 300, cost stays exactly ₹1,57,575 |
+| Infosys: 150 @ ₹1,081.15, then a real 1:1 bonus (ex-date 2018-09-04) | 150 units become 300, cost stays exactly ₹1,62,172.50 |
 | Infosys: a 9,999-unit "fat finger", then its reversal | both rows live in the ledger; neither affects any position |
-| HDFC Flexi Cap Fund: 65.4321 units | a mutual fund, in fractional units |
+| HDFC Flexi Cap Fund: 59.8562 units | a mutual fund, in fractional units |
 | NIFTY 50 | a benchmark: priced, never held |
 
 After seeding, and before any prices are fetched, `ledger positions` shows
 each holding at cost, with a dash for its value:
 
 ```
-ZERODHA    HDFCBANK       qty=      120.0000 cost=     158244.00 price=           - on=         - value=             - gain=           -
-ZERODHA    HDFCFLEXI      qty=       65.4321 cost=      99987.77 price=           - on=         - value=             - gain=           -
-ZERODHA    INFY           qty=      300.0000 cost=     157575.00 price=           - on=         - value=             - gain=           -
-total      value=          0.00 cost=     415806.77 gain=        0.00 unpriced=3 stale=0
+ZERODHA    HDFCBANK       qty=      240.0000 cost=     198000.00 price=           - on=         - value=             - gain=           -
+ZERODHA    HDFCFLEXI      qty=       59.8562 cost=     100000.08 price=           - on=         - value=             - gain=           -
+ZERODHA    INFY           qty=      300.0000 cost=     162172.50 price=           - on=         - value=             - gain=           -
+total      value=          0.00 cost=     460172.58 gain=        0.00 unpriced=3 stale=0
 ```
 
-420 HDFC Bank bought and 300 sold leaves 120. Infosys is 300 units after the
-split, at the same total cost as the 150 units bought — a split changes how
-many units you hold, never what you paid. Run `ledger prices fetch` and the
-dashes fill in.
+HDFC Bank: 420 bought and 300 sold leaves 120, then the 1:1 bonus doubles
+that to 240 — at the same ₹1,98,000 cost, because a bonus adds units at zero
+cost. Infosys: 150 units become 300 after its own 1:1 bonus, at the same
+₹1,62,172.50 total cost — a bonus changes how many units you hold, never what
+you paid. Run `ledger prices fetch` and the dashes fill in.
 
 ---
 
