@@ -1,8 +1,10 @@
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy import select
+
 from ledger.domain.enums import FetchOutcome
-from ledger.models import Instrument
+from ledger.models import Instrument, PriceFetchLog
 from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.prices import FetchLogRepository, PriceRepository
 
@@ -19,20 +21,47 @@ def test_upsert_stores_a_price(seeded):
 
 
 def test_a_second_upsert_for_the_same_day_replaces_the_first(seeded):
-    """Reads BETWEEN the writes, so a stale identity-map object would show.
+    """Holds the first reads across the second write, so a stale identity-map object would show.
 
-    With expire_on_commit=False and a Core upsert, returning ORM objects
-    would hand back the cached 731.0000 on the second read.
+    SQLAlchemy's identity map holds its entries WEAKLY. An unheld read's
+    entity would be garbage-collected -- and its identity-map entry silently
+    evicted -- before the second write even runs, which would hide a
+    returned-ORM-object bug entirely: the next select just builds a fresh
+    object from the now-current row. Binding `first`/`first_history` to
+    variables keeps them alive across the second upsert and commit, so a
+    repository that returned live `DailyPrice` entities instead of
+    `StoredPrice` snapshots would show the stale 731.0000 here instead of
+    the corrected 733.8000.
     """
     repo = PriceRepository(seeded)
     repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("731.00"), "nse-udiff")
     seeded.commit()
-    assert repo.latest_on_or_before("HDFCBANK", date(2026, 9, 18)).close == Decimal("731.0000")
+    first = repo.latest_on_or_before("HDFCBANK", date(2026, 9, 18))
+    first_history = repo.history("HDFCBANK", date(2026, 9, 1), date(2026, 9, 30))
+    assert first.close == Decimal("731.0000")
 
     repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("733.80"), "nse-udiff")
     seeded.commit()
-    assert repo.latest_on_or_before("HDFCBANK", date(2026, 9, 18)).close == Decimal("733.8000")
-    assert len(repo.history("HDFCBANK", date(2026, 9, 1), date(2026, 9, 30))) == 1
+
+    fresh = repo.latest_on_or_before("HDFCBANK", date(2026, 9, 18))
+    fresh_history = repo.history("HDFCBANK", date(2026, 9, 1), date(2026, 9, 30))
+    assert fresh.close == Decimal("733.8000")
+    assert len(fresh_history) == 1
+    assert fresh_history[0].close == Decimal("733.8000")
+    assert first.close == Decimal("731.0000")  # first is an immutable snapshot
+    assert first_history[0].close == Decimal("731.0000")
+
+
+def test_a_second_upsert_can_change_the_source(seeded):
+    repo = PriceRepository(seeded)
+    repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("731.00"), "nse-legacy")
+    seeded.commit()
+
+    repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("731.00"), "nse-udiff")
+    seeded.commit()
+
+    got = repo.latest_on_or_before("HDFCBANK", date(2026, 9, 18))
+    assert got.source == "nse-udiff"
 
 
 def test_a_friday_price_is_carried_across_the_weekend(seeded):
@@ -104,6 +133,32 @@ def test_recording_a_day_again_replaces_its_outcome(seeded):
     log.record("nse", date(2026, 9, 18), FetchOutcome.OK)
     seeded.commit()
     assert log.outcome_for("nse", date(2026, 9, 18)) is FetchOutcome.OK
+
+
+def test_recording_a_day_again_replaces_its_detail(seeded):
+    log = FetchLogRepository(seeded)
+    log.record("nse", date(2026, 9, 18), FetchOutcome.FAILED, "HTTP 503")
+    seeded.commit()
+
+    log.record("nse", date(2026, 9, 18), FetchOutcome.OK)
+    seeded.commit()
+
+    detail = seeded.scalar(
+        select(PriceFetchLog.detail).where(
+            PriceFetchLog.source == "nse", PriceFetchLog.fetch_date == date(2026, 9, 18)
+        )
+    )
+    assert detail is None
+
+    log.record("nse", date(2026, 9, 19), FetchOutcome.FAILED, "x" * 600)
+    seeded.commit()
+
+    long_detail = seeded.scalar(
+        select(PriceFetchLog.detail).where(
+            PriceFetchLog.source == "nse", PriceFetchLog.fetch_date == date(2026, 9, 19)
+        )
+    )
+    assert len(long_detail) == 500
 
 
 def test_fetch_log_outcomes_are_kept_per_source(seeded):
