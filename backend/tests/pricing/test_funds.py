@@ -64,10 +64,21 @@ def test_navall_keeps_only_the_data_rows():
 
 def test_navall_skips_a_row_with_the_wrong_field_count_or_no_nav():
     seven_fields = FLEXI_DIRECT.replace(";Growth Option;", ";")
+    nine_fields = FLEXI_DIRECT + ";x"
     no_nav = FLEXI_REGULAR.replace(";2036.066;", ";N.A.;")
     assert seven_fields.count(";") == 6
+    assert nine_fields.count(";") == 8
 
-    assert parse_navall("\r\n".join([NAVALL_HEADER, seven_fields, no_nav])) == {}
+    parsed = parse_navall("\r\n".join([NAVALL_HEADER, seven_fields, nine_fields, no_nav]))
+    assert parsed == {}
+
+
+def test_navall_skips_a_row_with_a_non_numeric_scheme_code():
+    non_numeric_code = FLEXI_DIRECT.replace("118955;", "AB8955;", 1)
+
+    quotes = parse_navall("\r\n".join([NAVALL_HEADER, non_numeric_code]))
+
+    assert quotes == {}
 
 
 def test_amfi_follows_the_redirect_to_the_portal():
@@ -104,6 +115,24 @@ def test_amfi_unreachable_raises():
         AmfiNavAdapter(client_for(handler)).fetch_latest()
 
 
+def test_amfi_fetch_latest_survives_a_response_with_invalid_utf8_bytes():
+    """One stray invalid byte, spliced into the category heading NAVALL
+
+    carries. The heading isn't a data row -- the parser already discards it
+    for having no `;` fields -- so a byte that only breaks strict UTF-8
+    decoding must not stop the four real quotes from coming back.
+    """
+    good_bytes = NAVALL.encode("utf-8")
+    marker = b"Schemes("
+    idx = good_bytes.index(marker) + len(marker)
+    corrupted = good_bytes[:idx] + b"\xff" + good_bytes[idx:]
+
+    adapter = AmfiNavAdapter(client_for(lambda request: httpx.Response(200, content=corrupted)))
+    quotes = adapter.fetch_latest()
+
+    assert set(quotes) == {"118955", "101762", "150939", "138336"}
+
+
 @pytest.mark.parametrize("scheme_code, supported", [("118955", True), (None, False)])
 def test_fund_sources_price_an_instrument_with_a_scheme_code(scheme_code, supported):
     instrument = Instrument(id="X", amfi_scheme_code=scheme_code, name="X",
@@ -138,6 +167,31 @@ def test_mfapi_a_nav_sent_as_a_json_number_never_passes_through_a_float():
 def test_mfapi_a_status_other_than_success_raises():
     with pytest.raises(PriceSourceError, match="status"):
         parse_mfapi(MFAPI_118955.replace('"SUCCESS"', '"FAIL"'))
+
+
+def test_mfapi_adapter_forwards_a_status_error_without_wrapping_it():
+    """parse_mfapi's own PriceSourceError (a bad status) must pass through
+
+    fetch_history unchanged, not get caught by the generic except clause and
+    re-raised with an "unreadable" message.
+    """
+    adapter = MfapiHistoryAdapter(
+        client_for(lambda request: httpx.Response(200, text=MFAPI_118955.replace('"SUCCESS"', '"FAIL"')))
+    )
+
+    with pytest.raises(PriceSourceError, match="status") as excinfo:
+        adapter.fetch_history("118955")
+
+    assert "unreadable" not in str(excinfo.value)
+
+
+def test_mfapi_skips_a_point_with_no_usable_nav():
+    text = MFAPI_118955.replace('"nav": "2226.71000"', '"nav": "N.A."')
+
+    quotes = parse_mfapi(text)
+
+    assert [q.price_date for q in quotes] == [date(2026, 9, 16), date(2026, 9, 18)]
+    assert all(q.close is not None for q in quotes)
 
 
 def test_mfapi_adapter_asks_for_the_scheme_and_returns_its_history():
