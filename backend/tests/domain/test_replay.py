@@ -548,3 +548,29 @@ def test_a_split_leaves_remaining_cost_unchanged():
 
     assert r.lots[0].remaining_quantity == quantity("200")
     assert r.lots[0].remaining_cost == money("100000.00")
+
+
+def test_two_partial_sells_pin_the_exact_fifo_remaining_cost_not_a_rounded_proportion():
+    """A lot survives two partial sells rather than one, so a formula that
+    recomputes remaining_cost as a single rounded proportion of the ORIGINAL
+    total (remaining_quantity x cost_per_unit, rounded to 2dp) diverges from
+    FIFO's incremental exact subtraction by a paisa -- something the single-sell
+    case above cannot reveal, because those numbers happen to round the same way.
+    """
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "7", "1000.01", fees="1"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "2", "2000"),
+        ev("T3", TxnType.SELL, date(2023, 1, 1), "3", "2000"),
+    ])
+    lot = r.lots[0]
+    # 7 x 1000.01 + 1 fee = 7001.07 total. FIFO subtracts each sell's own
+    # exact share off the lot's running total: 7001.07 x 2/7 = 2000.31
+    # consumed, leaving 5000.76; then 5000.76 x 3/5 = 3000.46 consumed,
+    # leaving 2000.30 exactly. The rounded proportional formula instead takes
+    # 2 x price(7001.07 / 7) = 2 x 1000.1529 = 2000.3058 -> rounds to 2000.31.
+    proportional = money(lot.remaining_quantity * price(lot.total_cost / lot.original_quantity))
+
+    assert proportional == money("2000.31")
+    assert lot.remaining_cost != proportional
+    assert lot.remaining_cost == money("2000.30")
+    assert lot.remaining_cost == r.positions[0].cost_basis

@@ -173,6 +173,10 @@ def test_a_fully_sold_lot_is_written_as_closed(seeded):
     assert lot.is_closed is True
     assert lot.remaining_quantity == Decimal("0.0000")
     assert lot.original_quantity == Decimal("240.0000")
+    # A fully consumed lot's remaining cost is zero, never its acquisition
+    # cost (240 x 1102.40 = 264576.00) -- pinned here at the persisted TaxLot,
+    # not just at replay()'s pure LotRecord.
+    assert lot.remaining_cost == Decimal("0.00")
 
 
 def test_consumptions_link_back_to_the_sell_transaction(seeded):
@@ -262,3 +266,30 @@ def test_rebuild_persists_remaining_cost_beside_acquisition_cost(seeded):
     lot = seeded.scalar(select(TaxLot))
     assert lot.total_cost == Decimal("3001.00")
     assert lot.remaining_cost == Decimal("2000.67")
+
+
+def test_rebuild_persists_the_exact_fifo_remaining_cost_across_two_partial_sells(seeded):
+    """Pins that recompute persists replay()'s exact remaining_cost rather than
+    recomputing its own rounded proportional figure. The single-sell test
+    above rounds identically after Postgres's NUMERIC(18,2) truncates on
+    write; two sells make the rounded proportional formula diverge by a
+    paisa -- see test_two_partial_sells_pin_the_exact_fifo_remaining_cost_not_a_rounded_proportion
+    in test_replay.py for the arithmetic (2000.31 proportional vs 2000.30 exact).
+    """
+    svc = LedgerService(seeded)
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+             trade_date=date(2021, 1, 1), quantity=Decimal("7"),
+             price=Decimal("1000.01"), fees=Decimal("1"))
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.SELL,
+             trade_date=date(2022, 1, 1), quantity=Decimal("2"),
+             price=Decimal("2000"))
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.SELL,
+             trade_date=date(2023, 1, 1), quantity=Decimal("3"),
+             price=Decimal("2000"))
+    seeded.commit()
+
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.remaining_cost == Decimal("2000.30")
