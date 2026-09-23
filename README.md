@@ -84,6 +84,16 @@ booking a fresh entry, not reversing the reversal.
 TDS reduces what arrives. On a purchase the same fees would be *added* to the
 outlay.
 
+**5. Holdings at market value, on any date.**
+`GET /positions?as_of=2025-03-31` values every holding at the latest price on
+or before that date, and says how old the price is: `price_date` travels with
+`price`, and `stale` is true beyond 5 days. A holding with no price comes back
+with `null`s for its value — never `0`, which would read as worthless.
+
+`GET /valuations?from=&to=` is the daily series (run `ledger valuations
+rebuild` first), `GET /prices/{id}` is one instrument's price history, and
+`GET /instruments` lists everything that can be priced.
+
 ### The CLI
 
 ```bash

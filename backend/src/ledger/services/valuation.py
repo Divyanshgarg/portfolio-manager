@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
+from ledger.domain.money import ZERO, money
 from ledger.domain.replay import replay
 from ledger.domain.valuation import PositionValue, PricePoint, value_positions
 from ledger.models import DailyValuation
@@ -47,6 +48,22 @@ class DailyRebuildReport:
     end: date
     days: int
     rows: int
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesPoint:
+    """One day's totals across every account and instrument.
+
+    market_value and unrealized_gain cover priced rows only; cost_basis
+    covers every row; unpriced counts the difference.
+    """
+
+    valuation_date: date
+    market_value: Decimal
+    cost_basis: Decimal
+    unrealized_gain: Decimal
+    positions: int
+    unpriced: int
 
 
 class ValuationService:
@@ -104,3 +121,25 @@ class ValuationService:
         if rows:
             self.session.execute(insert(DailyValuation), rows)
         return DailyRebuildReport(start, end, days, len(rows))
+
+    def series(self, start: date, end: date) -> list[SeriesPoint]:
+        """Daily totals from daily_valuations. Run rebuild_daily to refresh it."""
+        dv = DailyValuation
+        stmt = (
+            select(
+                dv.valuation_date,
+                func.sum(dv.market_value),
+                func.sum(dv.cost_basis),
+                func.sum(dv.unrealized_gain),
+                func.count(),
+                func.count().filter(dv.price.is_(None)),
+            )
+            .where(dv.valuation_date.between(start, end))
+            .group_by(dv.valuation_date)
+            .order_by(dv.valuation_date)
+        )
+        # SUM over only-null rows is NULL, hence the `or ZERO`.
+        return [
+            SeriesPoint(day, money(value or ZERO), money(cost), money(gain or ZERO), count, unpriced)
+            for day, value, cost, gain, count, unpriced in self.session.execute(stmt)
+        ]

@@ -114,6 +114,53 @@ class InstrumentOut(BaseModel):
     id: str
     isin: str | None
     symbol: str | None
+    exchange: str | None
+    amfi_scheme_code: str | None
     name: str
     asset_class: str
     valuation_method: str
+
+
+class PositionValueOut(BaseModel):
+    account_id: str
+    instrument_id: str
+    quantity: Decimal
+    cost_basis: Decimal
+    price: Decimal | None
+    price_date: date | None
+    market_value: Decimal | None
+    unrealized_gain: Decimal | None
+    stale: bool
+
+    @field_serializer("quantity", "cost_basis")
+    def _decimal_as_string(self, v: Decimal) -> str:
+        return str(v)
+
+    # A missing price stays JSON null. It must never become "0", which
+    # would read as a holding worth nothing, nor the string "None".
+    @field_serializer("price", "market_value", "unrealized_gain")
+    def _optional_decimal_as_string(self, v: Decimal | None) -> str | None:
+        return None if v is None else str(v)
+
+
+class ValuationPointOut(BaseModel):
+    valuation_date: date
+    market_value: Decimal
+    cost_basis: Decimal
+    unrealized_gain: Decimal
+    positions: int
+    unpriced: int
+
+    @field_serializer("market_value", "cost_basis", "unrealized_gain")
+    def _decimal_as_string(self, v: Decimal) -> str:
+        return str(v)
+
+
+class PriceOut(BaseModel):
+    price_date: date
+    close: Decimal
+    source: str
+
+    @field_serializer("close")
+    def _decimal_as_string(self, v: Decimal) -> str:
+        return str(v)

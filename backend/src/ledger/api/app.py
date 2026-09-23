@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from ledger.api.routers import accounts, instruments, transactions
+from ledger.api.routers import accounts, instruments, positions, prices, transactions, valuations
 
 
 def create_app() -> FastAPI:
@@ -13,6 +13,9 @@ def create_app() -> FastAPI:
     app.include_router(accounts.router)
     app.include_router(instruments.router)
     app.include_router(transactions.router)
+    app.include_router(positions.router)
+    app.include_router(valuations.router)
+    app.include_router(prices.router)
     return app
 
 

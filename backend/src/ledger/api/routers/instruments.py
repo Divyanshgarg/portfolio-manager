@@ -9,6 +9,12 @@ from ledger.repositories.instruments import InstrumentRepository
 router = APIRouter(prefix="/instruments", tags=["instruments"])
 
 
+@router.get("", response_model=list[InstrumentOut])
+def list_instruments(session: Session = Depends(get_session)):
+    """Every instrument, by name. Phase 1 had only get-by-id, so no picker could be filled."""
+    return InstrumentRepository(session).list_all()
+
+
 @router.get("/{instrument_id}", response_model=InstrumentOut)
 def get_instrument(instrument_id: str, session: Session = Depends(get_session)):
     found = InstrumentRepository(session).get(instrument_id)

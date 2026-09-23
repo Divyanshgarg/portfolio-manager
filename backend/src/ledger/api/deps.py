@@ -6,12 +6,29 @@ database plumbing.
 """
 
 from collections.abc import Iterator
+from datetime import date, timedelta
 
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from ledger.clock import today_in_india
 from ledger.db import SessionLocal
+
+DEFAULT_WINDOW_DAYS = 365
 
 
 def get_session() -> Iterator[Session]:
     with SessionLocal() as session:
         yield session
+
+
+def date_window(start: date | None, end: date | None) -> tuple[date, date]:
+    """Resolve an optional from/to pair: `to` defaults to today in India,
+    `from` to a year before `to`. Today is settled here, at the edge."""
+    end = end or today_in_india()
+    start = start or end - timedelta(days=DEFAULT_WINDOW_DAYS)
+    if start > end:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "`from` must not be after `to`"
+        )
+    return start, end
