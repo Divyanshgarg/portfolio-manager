@@ -81,11 +81,19 @@ behind one interface.
 | Available | from late June 2024 | through at least late June 2024 |
 | ISIN column | `ISIN` | `ISIN` |
 | Close column | `ClsPric` | `CLOSE` |
-| Series filter | `SctySrs == EQ` | `SERIES == EQ` |
+| Series column | `SctySrs` | `SERIES` |
 
 The adapter tries UDiFF first. On a 404 it falls back to legacy. Both formats
 were confirmed to carry the same ISIN (`INE040A01034` for HDFC Bank). That lets
 both feed one store under one key.
+
+**Rows are matched by ISIN, not filtered to series `EQ`.** Filtering to `EQ`
+would drop Sovereign Gold Bonds, which trade under series `GB`. The first
+non-`EQ` row in the real 18-Sep-2026 file was `SGBJUN28`, a holding type this
+platform must price. When one ISIN appears in more than one series, the `EQ`
+row wins. That happens in practice: `INE010601016` trades under both `BL`, a
+block deal, and `EQ`, and a block-deal price is not the close. Two ISINs in
+the 18-Sep-2026 file had more than one series.
 
 ### Source behaviours the adapters must handle
 
@@ -105,8 +113,27 @@ Each of these was observed, not assumed:
   non-trading day, or a temporary outage would permanently hide a trading day.
 - **AMFI redirects.** `www.amfiindia.com/spages/NAVAll.txt` returns a 302 to
   `portal.amfiindia.com`. The client must follow redirects.
-- **Yahoo returns `null` for an incomplete bar.** The latest day's close is
-  `null` until the session ends. The adapter skips it rather than failing.
+- **Yahoo returns `null` bars, and not only at the end.** A 5-day `^NSEI`
+  series fetched on 2026-09-23 had its `null` on Tuesday 22-Sep, mid-series,
+  with a valid close after it. The adapter skips every `null`, wherever it
+  falls.
+- **Yahoo timestamps are converted in the exchange's timezone.** Each bar is
+  stamped at 09:15 IST, the market open, which is 03:45 UTC. The calendar date
+  agrees in both zones only because of that open time. The adapter converts
+  using the `exchangeTimezoneName` Yahoo reports (`Asia/Kolkata`), so a
+  different stamping time cannot shift a close onto the wrong date.
+- **AMFI's file is untidy.** It uses CRLF line endings. It interleaves category
+  headings and blank lines with the data rows. It contains UTF-8 punctuation.
+  Some NAVs are printed with a trailing dot, such as `10.`. That is a valid
+  number, and `Decimal("10.")` parses it. The parser keeps only rows with
+  exactly 8 `;`-separated fields whose NAV parses as a finite, positive number.
+- **AMFI carries NAVs dated years ago.** Wound-up and matured schemes stay in
+  `NAVAll.txt` with their last NAV, dated as far back as 2016. Each row is
+  stored under its own date, never today's.
+- **The two fund sources format dates differently.** AMFI writes `22-Sep-2026`.
+  mfapi writes `18-09-2026`. mfapi also lagged AMFI by several days in the
+  verification, which is why AMFI supplies the latest NAV and mfapi supplies
+  history.
 - **NSE's main site returns 403.** Only `nsearchives.nseindia.com` works. The
   main site must not be used.
 - **Requests need a browser User-Agent.** Both NSE and Yahoo were queried with
@@ -300,7 +327,7 @@ before anything else is built on top of it.
 | Area | Approach |
 |---|---|
 | Adapters | Parse **recorded fixtures**: real bhavcopy extracts in both formats, a real `NAVAll.txt` extract, a real mfapi response, and a real Yahoo response including a `null` bar. No test touches the network. |
-| Adapter edge cases | A 404 for a past date is `no_trading`, a 404 for today is not recorded, a 5xx is `failed` and never `no_trading`, a redirect is followed, a `null` Yahoo bar is skipped, and non-`EQ` bhavcopy series are ignored. |
+| Adapter edge cases | A 404 for a past date is `no_trading`, a 404 for today is not recorded, a 5xx is `failed` and never `no_trading`, a redirect is followed, a `null` Yahoo bar is skipped, and a multi-series ISIN takes its `EQ` row, and a non-`EQ` ISIN such as an SGB is still priced. |
 | The adjustment constraint | A test values a pre-bonus holding against an as-traded price, and asserts the result is not halved. It guards §2 directly. |
 | Valuation | Pure domain tests: carry-forward across a weekend, the stale threshold at exactly 5 and 6 days, a missing price, and remaining cost basis matching replay on a partly-sold lot. |
 | Backfill resumability | An interrupted backfill resumes without re-fetching recorded dates, and a `failed` date is retried. |
