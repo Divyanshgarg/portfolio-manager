@@ -102,16 +102,20 @@ def test_rebuild_replaces_its_range_and_nothing_outside_it(seeded):
     svc.rebuild_daily(start=THURSDAY, end=SUNDAY)
     seeded.commit()
 
-    price(seeded, SATURDAY, "740.00")    # e.g. a special Saturday session, fetched later
+    price(seeded, FRIDAY, "740.00")    # e.g. a corrected close, fetched later
     seeded.commit()
-    svc.rebuild_daily(start=SATURDAY, end=SUNDAY)
+    svc.rebuild_daily(start=FRIDAY, end=SATURDAY)
     seeded.commit()
 
+    # THURSDAY is before the second rebuild's start and SUNDAY is after its
+    # end: both sit outside [FRIDAY, SATURDAY] and must survive untouched,
+    # even though SUNDAY's carried-forward price is now stale relative to
+    # the correction -- it simply has not been rebuilt yet.
     assert [(r.valuation_date, r.market_value) for r in rows(seeded)] == [
         (THURSDAY, Decimal("71300.00")),
-        (FRIDAY, Decimal("73100.00")),
+        (FRIDAY, Decimal("74000.00")),
         (SATURDAY, Decimal("74000.00")),
-        (SUNDAY, Decimal("74000.00")),
+        (SUNDAY, Decimal("73100.00")),
     ]
 
 
@@ -150,6 +154,22 @@ def test_rebuild_starts_at_the_first_trade_by_default(seeded):
     assert report.days == 4
 
 
+def test_rebuild_default_start_is_the_earliest_trade_not_the_latest(seeded):
+    seeded.add(Instrument(id="INFY", isin="INE009A01021", name="Infosys", asset_class="EQUITY",
+                          valuation_method="MARKET_PRICE", currency="INR"))
+    seeded.commit()
+    book(seeded, TxnType.BUY, THURSDAY, "100", "700.00")
+    book(seeded, TxnType.BUY, FRIDAY, "10", "1000.00", instrument_id="INFY")
+    seeded.commit()
+
+    report = ValuationService(seeded).rebuild_daily(end=SUNDAY)
+
+    # min(THURSDAY, FRIDAY), not max: a single-trade fixture can't tell the
+    # two apart, since a one-element sequence's min and max coincide.
+    assert report.start == THURSDAY
+    assert report.days == 4
+
+
 def test_rebuild_of_an_empty_ledger_writes_nothing(seeded):
     report = ValuationService(seeded).rebuild_daily(end=SUNDAY)
 
@@ -164,9 +184,44 @@ def test_positions_prints_market_value_on_the_requested_date(seeded):
     result = CliRunner().invoke(cli.app, ["positions", "--as-of", "2026-09-20"])
 
     assert result.exit_code == 0, result.output
-    assert "value=      73100.00" in result.output
-    assert "on=2026-09-18" in result.output
+    # Anchor to the position's own line: the total line happens to print the
+    # same market-value figure for a single-position fixture, so a substring
+    # check against the whole output can't tell a swapped cost/value apart.
+    [line] = [ln for ln in result.output.splitlines() if "HDFCBANK" in ln]
+    assert "cost=      70000.00" in line
+    assert "value=      73100.00" in line
+    assert "on=2026-09-18" in line
     assert result.output.splitlines()[-1].startswith("total")
+
+
+def test_positions_defaults_to_today_in_india(seeded, monkeypatch):
+    monkeypatch.setattr(cli, "today_in_india", lambda: SUNDAY)
+    book(seeded, TxnType.BUY, date(2026, 9, 1), "100", "700.00")
+    price(seeded, FRIDAY, "731.00")
+    seeded.commit()
+
+    result = CliRunner().invoke(cli.app, ["positions"])
+
+    assert result.exit_code == 0, result.output
+    [line] = [ln for ln in result.output.splitlines() if "HDFCBANK" in ln]
+    assert "on=2026-09-18" in line
+    assert "value=      73100.00" in line
+
+
+def test_positions_marks_a_stale_price(seeded):
+    book(seeded, TxnType.BUY, date(2026, 9, 1), "100", "700.00")
+    price(seeded, FRIDAY, "731.00")
+    seeded.commit()
+
+    stale = CliRunner().invoke(cli.app, ["positions", "--as-of", "2026-09-25"])
+    fresh = CliRunner().invoke(cli.app, ["positions", "--as-of", "2026-09-20"])
+
+    assert stale.exit_code == 0, stale.output
+    assert fresh.exit_code == 0, fresh.output
+    [stale_line] = [ln for ln in stale.output.splitlines() if "HDFCBANK" in ln]
+    [fresh_line] = [ln for ln in fresh.output.splitlines() if "HDFCBANK" in ln]
+    assert stale_line.endswith("STALE")
+    assert not fresh_line.endswith("STALE")
 
 
 def test_valuations_rebuild_reports_what_it_wrote(seeded):
