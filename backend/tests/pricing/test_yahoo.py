@@ -130,6 +130,7 @@ def test_the_adapter_raises_when_yahoo_answers_for_another_symbol():
     (None, "HDFCBANK.NS", False),     # nor anything else that is not an index
     ("INDEX", "^NSEI", True),
     ("INDEX", None, False),
+    ("INDEX", "HDFCBANK.NS", False),  # a mistyped exchange must not bring in an adjusted equity
 ])
 def test_yahoo_prices_only_an_index(exchange, symbol, supported):
     instrument = Instrument(id="X", exchange=exchange, symbol=symbol, name="X",

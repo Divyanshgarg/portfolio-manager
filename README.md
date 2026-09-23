@@ -92,7 +92,7 @@ with `null`s for its value — never `0`, which would read as worthless.
 
 `GET /valuations?from=&to=` is the daily series (run `ledger valuations
 rebuild` first), `GET /prices/{id}` is one instrument's price history, and
-`GET /instruments` lists everything that can be priced.
+`GET /instruments` lists every instrument.
 
 ### The CLI
 
@@ -107,7 +107,9 @@ and rebuilds them from the transactions alone. Run it twice — the numbers do
 not move. That is the property the whole design rests on: if derived state is
 ever wrong, you throw it away and recompute.
 
-`positions` never touches the derived tables; it replays the ledger live.
+`positions` never touches the derived tables; it replays the ledger live. It
+values holdings as of today by default, so a trade dated in the future is not
+included.
 
 ### The database
 
@@ -173,6 +175,9 @@ price still appears, with its cost and a dash for its value.
 After adding an instrument, backfill its dates with `--force`. The fetch log
 is kept per day, not per instrument, so a plain backfill would skip days
 already fetched for other holdings.
+
+After upgrading an existing database, run `ledger recompute` to fill the new
+`tax_lots.remaining_cost`.
 
 Re-running `seed_demo.py` erases fetched prices with everything else.
 
@@ -243,7 +248,7 @@ backend/src/ledger/
   api/           FastAPI routers
 docs/superpowers/
   specs/         the design this was built from
-  plans/         the Phase 1 implementation plan
+  plans/         the implementation plans
   design/        screen mockups
 scripts/
   seed_demo.py   the demo portfolio above

@@ -233,3 +233,15 @@ def test_valuations_rebuild_reports_what_it_wrote(seeded):
     assert result.exit_code == 0, result.output
     assert "days=4 rows=4" in result.output
     assert len(rows(seeded)) == 4
+
+
+def test_valuations_rebuild_refuses_a_reversed_range(seeded):
+    """--from after --to is a usage error (typer.BadParameter), not a
+    traceback from the service's own ValueError."""
+    result = CliRunner().invoke(
+        cli.app, ["valuations", "rebuild", "--from", "2026-09-20", "--to", "2026-09-17"]
+    )
+
+    assert result.exit_code != 0
+    assert "Traceback" not in result.output
+    assert "--from" in result.output

@@ -78,9 +78,12 @@ def prices_backfill(
 ) -> None:
     """Price history. Resumable: interrupt it freely, then run it again."""
     today = today_in_india()
+    end_date = end.date() if end else today
+    if start.date() > end_date:
+        raise typer.BadParameter(f"--from {start.date()} is after --to {end_date}")
     with SessionLocal() as session, make_client() as client:
         report = build_price_service(session, client, today).backfill(
-            start.date(), end.date() if end else today, force=force
+            start.date(), end_date, force=force
         )
     _print_fetch_report(report)
 
@@ -111,10 +114,13 @@ def valuations_rebuild(
     end: datetime | None = typer.Option(None, "--to", formats=_DATE, help="Last day [today]"),
 ) -> None:
     """Recompute daily_valuations from the ledger and the price store."""
+    end_date = end.date() if end else today_in_india()
+    if start and start.date() > end_date:
+        raise typer.BadParameter(f"--from {start.date()} is after --to {end_date}")
     with SessionLocal() as session:
         report = ValuationService(session).rebuild_daily(
             start=start.date() if start else None,
-            end=end.date() if end else today_in_india(),
+            end=end_date,
         )
         session.commit()
     span = f" from {report.start} to {report.end}" if report.start else ""

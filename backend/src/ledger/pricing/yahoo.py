@@ -64,8 +64,16 @@ class YahooIndexAdapter:
         self.client = client
 
     def supports(self, instrument) -> bool:
-        """Indices only. This is what keeps adjusted equity prices out of the store."""
-        return instrument.exchange == "INDEX" and bool(instrument.symbol)
+        """Indices only. This is what keeps adjusted equity prices out of the store.
+
+        Every Yahoo index symbol starts with "^", so requiring it stops a
+        mistyped exchange="INDEX" equity from bringing in an adjusted price.
+        """
+        return (
+            instrument.exchange == "INDEX"
+            and bool(instrument.symbol)
+            and instrument.symbol.startswith("^")
+        )
 
     def fetch_history(self, symbol: str, start: date, end: date) -> list[Quote]:
         params = {

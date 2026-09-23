@@ -8,7 +8,7 @@ database plumbing.
 from collections.abc import Iterator
 from datetime import date, timedelta
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ledger.clock import today_in_india
@@ -28,7 +28,7 @@ def date_window(start: date | None, end: date | None) -> tuple[date, date]:
     end = end or today_in_india()
     start = start or end - timedelta(days=DEFAULT_WINDOW_DAYS)
     if start > end:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "`from` must not be after `to`"
-        )
+        # The literal 422, not status.HTTP_422_UNPROCESSABLE_CONTENT: FastAPI's
+        # own floor admits Starlette versions that lack that name.
+        raise HTTPException(422, "`from` must not be after `to`")
     return start, end
