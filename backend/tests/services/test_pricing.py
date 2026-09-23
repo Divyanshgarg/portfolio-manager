@@ -72,6 +72,18 @@ def test_an_equity_is_never_routed_to_yahoo_even_when_it_has_a_symbol():
     assert svc.route(instrument("B", symbol="HDFCBANK.NS")) is None
 
 
+def test_route_order_is_nse_then_amfi_then_yahoo():
+    """A listed ETF that also carries a scheme code is priced at its market close, not its NAV."""
+    svc = service(None)
+
+    assert svc.route(instrument(
+        "A", isin="INE040A01034", symbol="HDFCBANK", exchange="NSE", amfi_scheme_code="118955"
+    )) == "nse"
+    assert svc.route(instrument(
+        "B", amfi_scheme_code="118955", symbol="^NSEI", exchange="INDEX"
+    )) == "amfi"
+
+
 def test_fetch_latest_stores_a_price_from_every_source(market):
     svc = service(
         market,
@@ -94,6 +106,13 @@ def test_fetch_latest_asks_nse_about_the_last_seven_days_oldest_first(market):
     service(market, nse=nse).fetch_latest()
 
     assert nse.asked == [TODAY - timedelta(days=n) for n in range(6, -1, -1)]
+
+
+def test_fetch_latest_asks_yahoo_for_the_same_seven_day_window(market):
+    yahoo = FakeYahoo()
+    service(market, yahoo=yahoo).fetch_latest()
+
+    assert yahoo.asked == [("^NSEI", TODAY - timedelta(days=6), TODAY)]
 
 
 def test_fetch_latest_rereads_days_the_log_already_has(market):
