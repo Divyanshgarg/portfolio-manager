@@ -57,7 +57,9 @@ class MfapiHistoryAdapter:
             )
         try:
             quotes = parse_mfapi(response.text)
-        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        except PriceSourceError:
+            raise
+        except Exception as exc:
             raise PriceSourceError(
                 f"mfapi sent an unreadable response for scheme {scheme_code}: {exc}"
             ) from exc

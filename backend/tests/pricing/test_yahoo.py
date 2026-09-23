@@ -94,6 +94,17 @@ def test_the_adapter_returns_only_the_requested_range():
     assert [q.price_date.day for q in quotes] == [18, 21]
 
 
+def test_a_close_too_large_for_money_is_reported_as_unreadable():
+    """decimal.InvalidOperation from money() is not a ValueError, KeyError,
+    IndexError, TypeError or AttributeError, so the narrow except in
+    fetch_history must not be the only thing standing between it and an
+    unhandled crash."""
+    text = one_bar(1789703100, "1e999999")
+    adapter = YahooIndexAdapter(client_for(lambda request: httpx.Response(200, text=text)))
+    with pytest.raises(PriceSourceError, match="unreadable"):
+        adapter.fetch_history("^NSEI", date(2026, 9, 17), date(2026, 9, 23))
+
+
 def test_a_length_mismatch_between_timestamps_and_closes_raises():
     """Misaligned arrays would file closes under the wrong dates."""
     text = NSEI_CHART.replace(", 23446.80078125]", "]")

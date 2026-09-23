@@ -250,3 +250,53 @@ def test_requests_are_paced_but_the_first_is_not_delayed(market):
 def test_backfill_refuses_a_range_that_ends_before_it_starts(market):
     with pytest.raises(ValueError, match="after"):
         service(market).backfill(date(2026, 9, 18), date(2026, 9, 17))
+
+
+def test_an_nse_crash_on_one_day_is_failed_and_later_days_still_fetch(market):
+    """An unexpected exception from fetch_day (not a DayResult) must not
+    stall the run: it becomes a FAILED day, and the rest of the window --
+    plus AMFI and Yahoo -- still run."""
+
+    class BoomingNse(FakeNse):
+        def fetch_day(self, day):
+            if day == FRIDAY:
+                raise RuntimeError("boom")
+            return super().fetch_day(day)
+
+    svc = service(
+        market,
+        nse=BoomingNse(),
+        amfi=FakeAmfi({"118955": Quote("118955", FRIDAY, Decimal("2243.0140"), "amfi")}),
+    )
+
+    report = svc.fetch_latest()
+
+    log = FetchLogRepository(market)
+    assert log.outcome_for("nse", FRIDAY) is FetchOutcome.FAILED
+    assert report.days_failed == 1
+    assert report.failures == ["nse 2026-09-18: RuntimeError: boom"]
+    # a later day in the window was still fetched, not skipped after the crash
+    assert log.outcome_for("nse", FRIDAY + timedelta(days=1)) is FetchOutcome.NO_TRADING
+    assert PriceRepository(market).latest_on_or_before("HDFCFLEXI", TODAY).source == "amfi"
+
+
+def test_an_amfi_crash_is_reported_and_other_sources_still_store(market):
+    """An unexpected exception from a source adapter must add a failure line
+    and let the run continue, the same as a PriceSourceError does."""
+
+    class BoomingAmfi(FakeAmfi):
+        def fetch_latest(self):
+            raise RuntimeError("boom")
+
+    svc = service(
+        market,
+        nse=FakeNse({FRIDAY: ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")))}),
+        amfi=BoomingAmfi(),
+        yahoo=FakeYahoo({"^NSEI": [Quote("^NSEI", FRIDAY, Decimal("23346.40"), "yahoo-index")]}),
+    )
+
+    report = svc.fetch_latest()
+
+    assert report.failures == ["amfi: boom"]
+    assert PriceRepository(market).latest_on_or_before("INFY", TODAY) is not None
+    assert PriceRepository(market).latest_on_or_before("NIFTY50", TODAY) is not None

@@ -1,3 +1,6 @@
+import io
+import struct
+import zipfile
 from datetime import date
 
 import httpx
@@ -8,7 +11,7 @@ from ledger.models import Instrument
 from ledger.pricing.http import make_client
 from ledger.pricing.nse import NseBhavcopyAdapter, legacy_url, udiff_url
 
-from .samples import LEGACY_CSV, UDIFF_CSV, zipped
+from .samples import LEGACY_CSV, UDIFF_CSV, UDIFF_HDFCBANK, UDIFF_HEADER, zipped
 
 TODAY = date(2026, 9, 23)
 FRIDAY = date(2026, 9, 18)       # the day UDIFF_CSV is from
@@ -180,6 +183,60 @@ def test_a_legacy_5xx_after_a_udiff_404_is_failed():
     nse, _, _ = adapter({legacy_url(LEGACY_DAY): [httpx.Response(502) for _ in range(3)]})
 
     assert nse.fetch_day(LEGACY_DAY).outcome is FetchOutcome.FAILED
+
+
+def test_a_field_over_the_csv_limit_is_failed():
+    """A row whose FinInstrmNm is 200_000 'x's trips csv's 128 KiB field limit.
+
+    _csv.Error is not a ValueError, httpx.HTTPError or PriceSourceError, so the
+    narrow except in fetch_day must not be the only thing standing between it
+    and an unhandled crash.
+    """
+    huge_name = "x" * 200_000
+    row = UDIFF_HDFCBANK.replace("HDFC BANK LTD", huge_name)
+    text = "\n".join([UDIFF_HEADER, row]) + "\n"
+    nse, _, _ = adapter({udiff_url(FRIDAY): ok(text)})
+
+    result = nse.fetch_day(FRIDAY)
+
+    assert result.outcome is FetchOutcome.FAILED
+    assert "Error" in result.detail
+
+
+def _corrupted_deflate_zip(text: str, name: str = "bhavcopy.csv") -> bytes:
+    """A zip like samples.zipped(), but DEFLATE-compressed with two bytes
+    flipped inside the compressed stream.
+
+    samples.zipped() stores its member uncompressed (ZIP_STORED), so
+    corrupting its bytes only trips the CRC-32 check on read (BadZipFile),
+    which unzip_single_csv already handles. Compressing for real means the
+    same corruption breaks the deflate decoder itself, which raises
+    zlib.error -- confirmed by hand at the console: offset `start + 50` lands
+    inside the compressed member of this fixture and yields
+    `zlib.error: Error -3 while decompressing data: invalid code lengths set`.
+    """
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(name, text)
+    data = bytearray(buffer.getvalue())
+    name_len = struct.unpack("<H", data[26:28])[0]
+    extra_len = struct.unpack("<H", data[28:30])[0]
+    start = 30 + name_len + extra_len
+    offset = start + 50
+    data[offset] ^= 0xFF
+    data[offset + 1] ^= 0xFF
+    return bytes(data)
+
+
+def test_a_corrupted_compressed_stream_is_failed():
+    nse, _, _ = adapter(
+        {udiff_url(FRIDAY): httpx.Response(200, content=_corrupted_deflate_zip(UDIFF_CSV))}
+    )
+
+    result = nse.fetch_day(FRIDAY)
+
+    assert result.outcome is FetchOutcome.FAILED
+    assert "Error" in result.detail
 
 
 def test_the_udiff_url():

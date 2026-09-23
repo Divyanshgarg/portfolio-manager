@@ -54,7 +54,12 @@ class AmfiNavAdapter:
             raise PriceSourceError(f"AMFI returned HTTP {response.status_code}")
         # Decoded explicitly as UTF-8, whatever the headers claim. The only
         # non-ASCII bytes observed sit in headings the parser skips anyway.
-        quotes = parse_navall(response.content.decode("utf-8", errors="replace"))
+        try:
+            quotes = parse_navall(response.content.decode("utf-8", errors="replace"))
+        except PriceSourceError:
+            raise
+        except Exception as exc:
+            raise PriceSourceError(f"AMFI sent an unreadable response: {exc}") from exc
         if not quotes:
             raise PriceSourceError("AMFI returned no NAV rows")
         return quotes

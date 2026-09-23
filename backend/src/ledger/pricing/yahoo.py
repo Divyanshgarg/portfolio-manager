@@ -82,7 +82,9 @@ class YahooIndexAdapter:
             raise PriceSourceError(f"Yahoo returned HTTP {response.status_code} for {symbol}")
         try:
             quotes = parse_chart(response.text)
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+        except PriceSourceError:
+            raise
+        except Exception as exc:
             raise PriceSourceError(f"Yahoo sent an unreadable response for {symbol}: {exc}") from exc
         if any(q.key != symbol for q in quotes):
             raise PriceSourceError(f"Yahoo answered for another symbol than {symbol}")

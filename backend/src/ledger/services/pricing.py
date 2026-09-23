@@ -17,9 +17,9 @@ from sqlalchemy.orm import Session
 from ledger.domain.enums import FetchOutcome
 from ledger.models import Instrument
 from ledger.pricing.amfi import AmfiNavAdapter
-from ledger.pricing.base import PriceSourceError, Quote
+from ledger.pricing.base import Quote
 from ledger.pricing.mfapi import MfapiHistoryAdapter
-from ledger.pricing.nse import NseBhavcopyAdapter
+from ledger.pricing.nse import DayResult, NseBhavcopyAdapter
 from ledger.pricing.yahoo import YahooIndexAdapter
 from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.prices import FetchLogRepository, PriceRepository
@@ -151,7 +151,12 @@ class PriceService:
                 report.days_skipped += 1
                 continue
             self._pace()
-            result = self.nse.fetch_day(day)
+            try:
+                result = self.nse.fetch_day(day)
+            except Exception as exc:
+                # An adapter bug or an escape from an unreadable response must
+                # not stall the run: FAILED is retried, and never skipped.
+                result = DayResult(FetchOutcome.FAILED, {}, f"{type(exc).__name__}: {exc}")
             if result.outcome is None:
                 report.days_pending += 1   # not published yet: deliberately unrecorded
                 continue
@@ -175,7 +180,7 @@ class PriceService:
         self._pace()
         try:
             quotes = self.amfi.fetch_latest()
-        except PriceSourceError as exc:
+        except Exception as exc:
             report.failures.append(f"amfi: {exc}")
             return
         for instrument in instruments:
@@ -191,7 +196,7 @@ class PriceService:
             self._pace()
             try:
                 quotes = self.mfapi.fetch_history(instrument.amfi_scheme_code)
-            except PriceSourceError as exc:
+            except Exception as exc:
                 report.failures.append(f"mfapi {instrument.id}: {exc}")
                 continue
             self._answered.add(instrument.id)
@@ -207,7 +212,7 @@ class PriceService:
             self._pace()
             try:
                 quotes = self.yahoo.fetch_history(instrument.symbol, start, end)
-            except PriceSourceError as exc:
+            except Exception as exc:
                 report.failures.append(f"yahoo {instrument.id}: {exc}")
                 continue
             self._answered.add(instrument.id)

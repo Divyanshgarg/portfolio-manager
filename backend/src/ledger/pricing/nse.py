@@ -143,8 +143,17 @@ class NseBhavcopyAdapter:
                 return DayResult(
                     FetchOutcome.FAILED, {}, f"HTTP {response.status_code} from {response.url}"
                 )
-            quotes = parser(unzip_single_csv(response.content))
         except (httpx.HTTPError, PriceSourceError, ValueError) as exc:
+            return DayResult(FetchOutcome.FAILED, {}, f"{type(exc).__name__}: {exc}")
+
+        # A 200 response is no guarantee the body is readable: a field over
+        # csv's 128 KiB limit raises _csv.Error, a corrupt deflate stream
+        # raises zlib.error, neither of which is a ValueError, PriceSourceError
+        # or httpx.HTTPError. FAILED is always the safe outcome here: the day
+        # is retried, and never skipped.
+        try:
+            quotes = parser(unzip_single_csv(response.content))
+        except Exception as exc:
             return DayResult(FetchOutcome.FAILED, {}, f"{type(exc).__name__}: {exc}")
 
         foreign = sorted({q.price_date for q in quotes.values()} - {day})

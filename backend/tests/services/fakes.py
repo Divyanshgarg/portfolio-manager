@@ -16,8 +16,13 @@ from ledger.pricing.yahoo import YahooIndexAdapter
 TODAY = date(2026, 9, 23)
 
 
-class Interrupted(Exception):
-    """Stands in for the process dying mid-backfill."""
+class Interrupted(BaseException):
+    """Stands in for Ctrl-C killing the process mid-backfill.
+
+    A real interrupt is a BaseException (KeyboardInterrupt), not an
+    Exception, and the service must let it through unchanged so resumability
+    still depends on a real interruption stopping the run.
+    """
 
 
 class FakeNse(NseBhavcopyAdapter):
