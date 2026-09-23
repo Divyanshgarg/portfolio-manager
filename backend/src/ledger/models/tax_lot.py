@@ -19,7 +19,12 @@ class TaxLot(Base):
     original_quantity: Mapped[object] = mapped_column(Quantity)
     remaining_quantity: Mapped[object] = mapped_column(Quantity)
     cost_per_unit: Mapped[object] = mapped_column(Price)
+    # Acquisition cost: what the whole lot cost to buy, fees included. It does
+    # NOT shrink as the lot is sold down -- use remaining_cost for that.
     total_cost: Mapped[object] = mapped_column(Money)
+    # What the unsold part still carries. Null only on rows written before this
+    # column existed; `ledger recompute` fills it.
+    remaining_cost: Mapped[object | None] = mapped_column(Money, nullable=True)
     grandfathered_fmv: Mapped[object | None] = mapped_column(Price, nullable=True)
     is_closed: Mapped[bool] = mapped_column(Boolean, default=False)
 

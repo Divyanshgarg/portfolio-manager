@@ -45,7 +45,12 @@ class Position:
 
 @dataclass(frozen=True, slots=True)
 class LotRecord:
-    """Every lot the replay opened, whether or not any of it still remains."""
+    """Every lot the replay opened, whether or not any of it still remains.
+
+    `total_cost` is what the whole lot cost to acquire, fees included, and it
+    never shrinks. `remaining_cost` is what the unsold part still carries.
+    They differ as soon as any of the lot is sold.
+    """
 
     lot_id: str
     account_id: str
@@ -54,6 +59,7 @@ class LotRecord:
     original_quantity: Decimal
     remaining_quantity: Decimal
     total_cost: Decimal
+    remaining_cost: Decimal
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,6 +234,14 @@ def replay(
         lot.lot_id: lot.quantity for lots in books.values() for lot in lots
     }
 
+    # What each lot still carries after FIFO consumption. The working book's
+    # remaining lots hold exactly this, because match_fifo subtracts each
+    # consumed amount from the lot's total -- so it is exact, where
+    # remaining_quantity x cost_per_unit would drift.
+    remaining_cost_by_lot: dict[str, Decimal] = {
+        lot.lot_id: lot.total_cost for lots in books.values() for lot in lots
+    }
+
     lot_records = tuple(
         LotRecord(
             lot_id=lot_id,
@@ -237,6 +251,7 @@ def replay(
             original_quantity=lot.quantity,
             remaining_quantity=remaining_by_lot.get(lot_id, ZERO),
             total_cost=lot.total_cost,
+            remaining_cost=remaining_cost_by_lot.get(lot_id, ZERO),
         )
         for lot_id, (account_id, instrument_id, lot) in sorted(opened.items())
     )

@@ -102,6 +102,7 @@ class RecomputeService:
                         else ZERO
                     ),
                     total_cost=lot.total_cost,
+                    remaining_cost=lot.remaining_cost,
                     is_closed=lot.remaining_quantity <= ZERO,
                 )
             )

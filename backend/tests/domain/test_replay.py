@@ -1,9 +1,10 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
 from ledger.domain.enums import TxnType
-from ledger.domain.money import ZERO, money, quantity
+from ledger.domain.money import ZERO, money, price, quantity
 from ledger.domain.replay import LedgerEvent, effective_events, replay
 
 
@@ -498,3 +499,52 @@ def test_a_buys_lot_cost_exactly_matches_quantity_times_price_plus_fees(qty, px,
     r = replay([ev("T1", TxnType.BUY, date(2021, 1, 1), str(qty), str(px), fees=str(fee))])
 
     assert r.lots[0].total_cost == money(qty * px + fee)
+
+
+def test_a_partly_sold_lot_reports_remaining_cost_separately_from_acquisition_cost():
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "3", "1000", fees="1"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "1", "2000"),
+    ])
+    lot = r.lots[0]
+
+    assert lot.total_cost == money("3001.00")       # what the lot cost to buy
+    assert lot.remaining_cost == money("2000.67")   # 3001.00 less 1000.33 consumed
+
+
+def test_remaining_cost_is_not_remaining_quantity_times_unit_cost():
+    """The proportional formula drifts: 2 x 1000.3333 = 2000.6666.
+
+    FIFO subtracts the exact consumed amount, so the remaining cost is
+    2000.67, and it must agree with the position's cost basis.
+    """
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "3", "1000", fees="1"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "1", "2000"),
+    ])
+    lot = r.lots[0]
+    proportional = lot.remaining_quantity * price(lot.total_cost / lot.original_quantity)
+
+    assert proportional == Decimal("2000.66660000")
+    assert lot.remaining_cost != proportional
+    assert lot.remaining_cost == r.positions[0].cost_basis
+
+
+def test_a_fully_sold_lot_has_no_remaining_cost():
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "3", "1000", fees="1"),
+        ev("T2", TxnType.SELL, date(2022, 1, 1), "3", "2000"),
+    ])
+
+    assert r.lots[0].total_cost == money("3001.00")
+    assert r.lots[0].remaining_cost == ZERO
+
+
+def test_a_split_leaves_remaining_cost_unchanged():
+    r = replay([
+        ev("T1", TxnType.BUY, date(2021, 1, 1), "100", "1000"),
+        ev("T2", TxnType.SPLIT, date(2024, 1, 1), ratio_from=1, ratio_to=2),
+    ])
+
+    assert r.lots[0].remaining_quantity == quantity("200")
+    assert r.lots[0].remaining_cost == money("100000.00")

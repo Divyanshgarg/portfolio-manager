@@ -244,3 +244,21 @@ def test_remaining_quantity_reflects_partial_consumption(seeded):
     assert lot.original_quantity == Decimal("240.0000")
     assert lot.remaining_quantity == Decimal("140.0000")
     assert lot.is_closed is False
+
+
+def test_rebuild_persists_remaining_cost_beside_acquisition_cost(seeded):
+    svc = LedgerService(seeded)
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+             trade_date=date(2021, 1, 1), quantity=Decimal("3"),
+             price=Decimal("1000"), fees=Decimal("1"))
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.SELL,
+             trade_date=date(2022, 1, 1), quantity=Decimal("1"),
+             price=Decimal("2000"))
+    seeded.commit()
+
+    RecomputeService(seeded).rebuild()
+    seeded.commit()
+
+    lot = seeded.scalar(select(TaxLot))
+    assert lot.total_cost == Decimal("3001.00")
+    assert lot.remaining_cost == Decimal("2000.67")
