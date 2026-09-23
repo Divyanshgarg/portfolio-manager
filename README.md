@@ -153,11 +153,14 @@ many units you hold, never what you paid.
 ## Running the tests
 
 ```bash
-.venv/bin/pytest backend/tests -v        # 152 tests
+.venv/bin/pytest backend/tests -v
 ```
 
-They need Postgres up; the fixtures run the Alembic migrations themselves, so
-a fresh database works without any manual setup.
+The suite runs against its own `ledger_test` database, created on first run,
+and never touches `ledger`. That matters: the fixtures `TRUNCATE` every table
+before each test. A guard refuses to run against any database whose name does
+not end in `_test`, so a misconfiguration stops the suite rather than erasing
+your data. Point it elsewhere with `TEST_DATABASE_URL`.
 
 ---
 
