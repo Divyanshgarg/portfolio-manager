@@ -20,12 +20,13 @@ def not_found():
     return httpx.Response(404, text="<html><body>Not Found</body></html>")
 
 
-def adapter(answers, today=TODAY):
+def adapter(answers, today=TODAY, attempts=3):
     """An adapter whose HTTP is answered from a table, never the network.
 
     `answers` maps a URL to a response, an exception, or a list of those
     served in turn. Any URL not listed gets a 404, as NSE gives for a date
-    with no file.
+    with no file. `attempts` defaults to the adapter's own default (3); pass
+    a different value to exercise more retries than that default triggers.
     """
     requested, sleeps = [], []
 
@@ -43,6 +44,7 @@ def adapter(answers, today=TODAY):
         make_client(transport=httpx.MockTransport(handler)),
         today=today,
         sleep=sleeps.append,
+        attempts=attempts,
     )
     return nse, requested, sleeps
 
@@ -111,6 +113,36 @@ def test_a_5xx_that_recovers_on_retry_is_ok():
 
     assert nse.fetch_day(FRIDAY).outcome is FetchOutcome.OK
     assert sleeps == [2.0]
+
+
+def test_a_429_is_retried_with_backoff_then_failed():
+    nse, requested, sleeps = adapter(
+        {udiff_url(FRIDAY): [httpx.Response(429) for _ in range(3)]}
+    )
+
+    result = nse.fetch_day(FRIDAY)
+
+    assert result.outcome is FetchOutcome.FAILED
+    assert "429" in result.detail
+    assert requested == [udiff_url(FRIDAY)] * 3   # legacy never asked
+    assert sleeps == [2.0, 4.0]
+
+
+def test_backoff_doubles_on_each_retry():
+    """Attempt 4 is where exponential (8.0) and linear (6.0) backoff diverge.
+
+    With the default attempts=3 there are only ever two sleeps, and
+    2 ** (k-1) == k for k = 1, 2 -- so exponential and linear backoff give
+    identical numbers there. A third sleep is needed to tell them apart.
+    """
+    nse, _, sleeps = adapter(
+        {udiff_url(FRIDAY): [httpx.Response(503) for _ in range(4)]}, attempts=4
+    )
+
+    result = nse.fetch_day(FRIDAY)
+
+    assert result.outcome is FetchOutcome.FAILED
+    assert sleeps == [2.0, 4.0, 8.0]
 
 
 def test_a_connection_error_is_failed_never_no_trading():
