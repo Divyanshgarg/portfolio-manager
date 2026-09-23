@@ -6,9 +6,22 @@ which is the key every quote from this module is returned under.
 
 import csv
 import io
+import time
+from collections.abc import Callable
 from datetime import date
+from typing import NamedTuple
 
-from ledger.pricing.base import PriceSourceError, Quote, parse_dd_mon_yyyy, positive_price
+import httpx
+
+from ledger.domain.enums import FetchOutcome
+from ledger.pricing.base import (
+    MONTHS,
+    PriceSourceError,
+    Quote,
+    parse_dd_mon_yyyy,
+    positive_price,
+    unzip_single_csv,
+)
 
 UDIFF_SOURCE = "nse-udiff"
 LEGACY_SOURCE = "nse-legacy"
@@ -67,3 +80,99 @@ def parse_legacy(text: str) -> dict[str, Quote]:
         trade_date = parse_dd_mon_yyyy(_cell(row, "TIMESTAMP"))
         _keep(found, _cell(row, "SERIES"), Quote(isin, trade_date, close, LEGACY_SOURCE))
     return {isin: quote for isin, (_, quote) in found.items()}
+
+
+_ARCHIVE = "https://nsearchives.nseindia.com/content"
+# 429 is rate limiting, which backoff is exactly the answer to.
+_RETRYABLE = frozenset({429, 500, 502, 503, 504})
+
+
+def udiff_url(day: date) -> str:
+    return f"{_ARCHIVE}/cm/BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv.zip"
+
+
+def legacy_url(day: date) -> str:
+    mon = MONTHS[day.month - 1]
+    return f"{_ARCHIVE}/historical/EQUITIES/{day.year}/{mon}/cm{day.day:02d}{mon}{day.year}bhav.csv.zip"
+
+
+class DayResult(NamedTuple):
+    """What one date's fetch established.
+
+    `outcome` None means "not published yet": today's file, before NSE's
+    evening upload. It must not be recorded, or backfill would treat a real
+    trading day as settled and skip it for good.
+    """
+
+    outcome: FetchOutcome | None
+    quotes: dict[str, Quote]
+    detail: str | None = None
+
+
+class NseBhavcopyAdapter:
+    source = "nse"
+
+    def __init__(
+        self,
+        client: httpx.Client,
+        *,
+        today: date,
+        sleep: Callable[[float], None] = time.sleep,
+        attempts: int = 3,
+        backoff_seconds: float = 2.0,
+    ) -> None:
+        self.client = client
+        self.today = today
+        self.sleep = sleep
+        self.attempts = attempts
+        self.backoff_seconds = backoff_seconds
+
+    def supports(self, instrument) -> bool:
+        return instrument.exchange == "NSE" and bool(instrument.isin)
+
+    def fetch_day(self, day: date) -> DayResult:
+        try:
+            response = self._get(udiff_url(day))
+            parser = parse_udiff
+            if response.status_code == 404:
+                response = self._get(legacy_url(day))
+                parser = parse_legacy
+                if response.status_code == 404:
+                    return self._no_file(day)
+            if response.status_code != 200:
+                return DayResult(
+                    FetchOutcome.FAILED, {}, f"HTTP {response.status_code} from {response.url}"
+                )
+            quotes = parser(unzip_single_csv(response.content))
+        except (httpx.HTTPError, PriceSourceError, ValueError) as exc:
+            return DayResult(FetchOutcome.FAILED, {}, f"{type(exc).__name__}: {exc}")
+
+        foreign = sorted({q.price_date for q in quotes.values()} - {day})
+        if foreign:
+            return DayResult(
+                FetchOutcome.FAILED, {}, f"the file for {day} carries closes dated {foreign}"
+            )
+        return DayResult(FetchOutcome.OK, quotes)
+
+    def _no_file(self, day: date) -> DayResult:
+        if day < self.today:
+            return DayResult(FetchOutcome.NO_TRADING, {})
+        return DayResult(None, {}, "not published yet")
+
+    def _get(self, url: str) -> httpx.Response:
+        """GET with retries on transient failure, returning the last response.
+
+        A 404 is an answer, not a failure, so it is returned at once. A
+        network error that survives every attempt is raised.
+        """
+        for attempt in range(1, self.attempts + 1):
+            try:
+                response = self.client.get(url)
+            except httpx.TransportError:
+                if attempt == self.attempts:
+                    raise
+            else:
+                if response.status_code not in _RETRYABLE or attempt == self.attempts:
+                    return response
+            self.sleep(self.backoff_seconds * 2 ** (attempt - 1))
+        raise AssertionError("unreachable")
