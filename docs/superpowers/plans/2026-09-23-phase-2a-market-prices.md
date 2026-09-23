@@ -338,7 +338,7 @@ Expected: pytest stops immediately with `refusing to run the test suite against 
 - [ ] **Step 8: Update the README**
 
 In `README.md`, replace the "Running the tests" section body with:
-```markdown
+````markdown
 ```bash
 .venv/bin/pytest backend/tests -v
 ```
@@ -348,8 +348,7 @@ and never touches `ledger`. That matters: the fixtures `TRUNCATE` every table
 before each test. A guard refuses to run against any database whose name does
 not end in `_test`, so a misconfiguration stops the suite rather than erasing
 your data. Point it elsewhere with `TEST_DATABASE_URL`.
-```
-```
+````
 
 - [ ] **Step 9: Commit**
 
