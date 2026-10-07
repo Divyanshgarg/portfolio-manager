@@ -8,7 +8,10 @@ from ledger.domain.money import money, price, quantity
 from ledger.domain.replay import LedgerEvent, Position, replay
 from ledger.domain.valuation import (
     STALE_AFTER_DAYS,
+    PriceAdjustment,
     PricePoint,
+    adjustments_from_events,
+    carried_factor,
     summarize,
     value_position,
     value_positions,
@@ -204,3 +207,129 @@ def test_an_empty_portfolio_summarizes_to_zero():
     )
     assert total.positions == 0
     assert str(total.market_value) == str(total.cost_basis) == str(total.unrealized_gain) == "0.00"
+
+
+EX = date(2025, 8, 26)          # HDFC Bank 1:1 bonus ex-date
+BEFORE, AFTER = date(2025, 8, 25), date(2025, 8, 27)
+HALF = PriceAdjustment(EX, Decimal("0.5"))
+
+
+def hdfc(qty="240", cost="198000.00"):
+    return Position(account_id="ACC1", instrument_id="HDFCBANK",
+                    quantity=Decimal(qty), cost_basis=Decimal(cost))
+
+
+def event(txn_id, txn_type, day, ratio=(None, None), instrument="HDFCBANK",
+          account="ACC1", reverses=None):
+    return LedgerEvent(txn_id=txn_id, txn_type=txn_type, trade_date=day,
+                       account_id=account, instrument_id=instrument,
+                       quantity=Decimal("0"), price=Decimal("0"),
+                       ratio_from=ratio[0], ratio_to=ratio[1], reverses_txn_id=reverses)
+
+
+def test_a_price_carried_across_a_bonus_is_scaled_and_flagged():
+    v = value_position(hdfc(), PricePoint(BEFORE, Decimal("1960.00")), EX, (HALF,))
+
+    assert v.price == Decimal("980.0000")
+    assert v.market_value == Decimal("235200.00")
+    assert v.unrealized_gain == Decimal("37200.00")
+    assert v.stale is True
+    assert v.price_adjusted is True
+    assert v.price_date == BEFORE      # the date of the close actually used
+
+
+def test_a_price_dated_on_the_ex_date_is_never_scaled():
+    v = value_position(hdfc(), PricePoint(EX, Decimal("985.50")), EX, (HALF,))
+
+    assert v.price == Decimal("985.5000")
+    assert v.market_value == Decimal("236520.00")
+    assert v.stale is False
+    assert v.price_adjusted is False
+
+
+def test_an_action_after_the_valuation_date_is_ignored():
+    v = value_position(hdfc("120", "198000.00"), PricePoint(BEFORE, Decimal("1960.00")),
+                       BEFORE, (HALF,))
+
+    assert v.price == Decimal("1960.0000")
+    assert v.price_adjusted is False
+
+
+def test_two_actions_between_price_and_valuation_compound():
+    actions = (PriceAdjustment(date(2025, 8, 26), Decimal("0.5")),
+               PriceAdjustment(date(2025, 8, 27), Decimal("0.5")))
+
+    assert carried_factor(actions, BEFORE, AFTER) == Decimal("0.25")
+    assert carried_factor(actions, EX, AFTER) == Decimal("0.5")   # only the 27th applies
+    assert carried_factor(actions, AFTER, AFTER) is None
+    assert carried_factor((), BEFORE, AFTER) is None
+
+
+def test_market_value_uses_the_unrounded_scaled_price():
+    """1/3 of 100.00 is 33.3333...; 3 units must be worth 100.00, not 99.9999."""
+    third = PriceAdjustment(EX, Decimal(1) / Decimal(3))
+    v = value_position(hdfc("3", "90.00"), PricePoint(BEFORE, Decimal("100.00")), EX, (third,))
+
+    assert v.price == Decimal("33.3333")
+    assert v.market_value == Decimal("100.00")
+
+
+def test_an_unadjusted_price_is_not_flagged_and_keeps_the_age_rule():
+    v = value_position(hdfc(), PricePoint(date(2025, 8, 1), Decimal("1000.00")), EX, ())
+
+    assert v.price_adjusted is False
+    assert v.stale is True     # 25 days old, older than STALE_AFTER_DAYS
+
+
+def test_value_positions_applies_each_instruments_own_adjustments():
+    infy = Position(account_id="ACC1", instrument_id="INFY",
+                    quantity=Decimal("10"), cost_basis=Decimal("10000.00"))
+    lookup = lambda _id, _on: PricePoint(BEFORE, Decimal("100.00"))  # noqa: E731
+
+    values = value_positions([hdfc(), infy], lookup, EX, {"HDFCBANK": (HALF,)})
+
+    assert [v.price_adjusted for v in values] == [True, False]
+    assert values[1].price == Decimal("100.0000")
+
+
+def test_summarize_counts_adjusted_positions():
+    values = [value_position(hdfc(), PricePoint(BEFORE, Decimal("1960.00")), EX, (HALF,)),
+              value_position(hdfc(), PricePoint(EX, Decimal("985.50")), EX, (HALF,))]
+
+    total = summarize(values, EX)
+
+    assert total.adjusted == 1
+    assert total.stale == 1
+
+
+def test_adjustments_come_from_splits_and_bonuses_only_sorted_by_ex_date():
+    events = [
+        event("b", TxnType.BONUS, date(2025, 8, 26), (1, 1)),
+        event("s", TxnType.SPLIT, date(2019, 9, 19), (1, 2)),
+        event("x", TxnType.BUY, date(2018, 1, 1)),
+        event("i", TxnType.BONUS, date(2018, 9, 4), (1, 1), instrument="INFY"),
+    ]
+
+    found = adjustments_from_events(events)
+
+    assert found == {
+        "HDFCBANK": (PriceAdjustment(date(2019, 9, 19), Decimal("0.5")),
+                     PriceAdjustment(date(2025, 8, 26), Decimal("0.5"))),
+        "INFY": (PriceAdjustment(date(2018, 9, 4), Decimal("0.5")),),
+    }
+
+
+def test_a_reversed_bonus_is_not_an_adjustment():
+    events = [
+        event("b", TxnType.BONUS, EX, (1, 1)),
+        event("r", TxnType.BONUS, EX, (1, 1), reverses="b"),
+    ]
+
+    assert adjustments_from_events(events) == {}
+
+
+def test_the_same_action_booked_in_two_accounts_counts_once():
+    events = [event("a", TxnType.BONUS, EX, (1, 1), account="ACC1"),
+              event("b", TxnType.BONUS, EX, (1, 1), account="ACC2")]
+
+    assert adjustments_from_events(events) == {"HDFCBANK": (HALF,)}

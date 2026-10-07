@@ -3,7 +3,8 @@ from decimal import Decimal
 
 import pytest
 
-from ledger.domain.corporate_actions import apply_bonus, apply_split
+from ledger.domain.corporate_actions import apply_bonus, apply_split, price_factor
+from ledger.domain.enums import TxnType
 from ledger.domain.fifo import LotOpen
 from ledger.domain.money import ZERO, money, price, quantity
 
@@ -136,3 +137,29 @@ def test_invalid_ratios_are_rejected():
         apply_split(lots, ratio_from=0, ratio_to=5)
     with pytest.raises(ValueError, match="positive"):
         apply_bonus(lots, 1, 0, date(2026, 5, 20), new_lot_id="B1")
+
+
+@pytest.mark.parametrize(
+    ("txn_type", "ratio_from", "ratio_to", "expected"),
+    [
+        (TxnType.SPLIT, 1, 5, Decimal(1) / Decimal(5)),    # 1:5 split
+        (TxnType.SPLIT, 10, 1, Decimal(10)),               # 10:1 reverse split
+        (TxnType.SPLIT, 1, 2, Decimal("0.5")),
+        (TxnType.BONUS, 1, 1, Decimal("0.5")),             # 1:1 bonus
+        (TxnType.BONUS, 2, 1, Decimal(2) / Decimal(3)),    # 1 new per 2 held
+        (TxnType.BONUS, 1, 4, Decimal(1) / Decimal(5)),    # 4 new per 1 held
+    ],
+)
+def test_price_factor_undoes_the_quantity_change(txn_type, ratio_from, ratio_to, expected):
+    assert price_factor(txn_type, ratio_from, ratio_to) == expected
+
+
+def test_price_factor_rejects_a_non_corporate_action():
+    with pytest.raises(ValueError, match="BUY"):
+        price_factor(TxnType.BUY, 1, 1)
+
+
+@pytest.mark.parametrize(("ratio_from", "ratio_to"), [(0, 1), (1, 0), (-1, 2)])
+def test_price_factor_rejects_a_non_positive_ratio(ratio_from, ratio_to):
+    with pytest.raises(ValueError, match="positive"):
+        price_factor(TxnType.SPLIT, ratio_from, ratio_to)

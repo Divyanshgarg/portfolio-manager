@@ -10,6 +10,7 @@ from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
+from ledger.domain.enums import TxnType
 from ledger.domain.fifo import LotOpen
 from ledger.domain.money import ZERO, money, quantity
 
@@ -19,6 +20,21 @@ def _check_ratio(ratio_from: int, ratio_to: int) -> None:
         raise ValueError(
             f"ratio parts must be positive, got {ratio_from}:{ratio_to}"
         )
+
+
+def price_factor(txn_type: TxnType, ratio_from: int, ratio_to: int) -> Decimal:
+    """What to multiply a pre-ex-date price by to compare it with post-ex-date units.
+
+    The inverse of the quantity change apply_split and apply_bonus make, so
+    quantity x price is unchanged across the action. Used only inside a
+    valuation; the price store never holds an adjusted price.
+    """
+    _check_ratio(ratio_from, ratio_to)
+    if txn_type is TxnType.SPLIT:
+        return Decimal(ratio_from) / Decimal(ratio_to)
+    if txn_type is TxnType.BONUS:
+        return Decimal(ratio_from) / Decimal(ratio_from + ratio_to)
+    raise ValueError(f"{txn_type.value} is not a split or bonus")
 
 
 def apply_split(
