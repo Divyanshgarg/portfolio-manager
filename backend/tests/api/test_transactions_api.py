@@ -252,3 +252,75 @@ def test_duplicate_isin_is_rejected(client):
 
 def test_unknown_instrument_returns_404(client):
     assert client.get("/instruments/NOPE").status_code == 404
+
+
+from datetime import date as _date  # noqa: E402
+from decimal import Decimal as _D  # noqa: E402
+
+from ledger.domain.enums import TxnType as _T  # noqa: E402
+from ledger.models import Account as _Account  # noqa: E402
+from ledger.services.ledger_service import LedgerService as _Ledger  # noqa: E402
+
+
+@pytest.fixture
+def ledger_rows(seeded):
+    seeded.add(_Account(id="ACC2", name="Groww", institution="Groww",
+                        account_type="DEMAT", currency="INR"))
+    seeded.commit()
+    svc = _Ledger(seeded)
+    first = svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=_T.BUY,
+                     trade_date=_date(2026, 9, 1), quantity=_D("10"), price=_D("700"))
+    seeded.commit()
+    svc.book(account_id="ACC2", instrument_id="HDFCBANK", txn_type=_T.BUY,
+             trade_date=_date(2026, 9, 10), quantity=_D("5"), price=_D("720"))
+    seeded.commit()
+    svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=_T.BONUS,
+             trade_date=_date(2026, 9, 20), quantity=_D("0"), price=_D("0"),
+             ratio_from=1, ratio_to=1)
+    seeded.commit()
+    return first
+
+
+def _types_and_dates(r):
+    return [(t["txn_type"], t["trade_date"]) for t in r.json()]
+
+
+def test_transactions_are_listed_newest_first(client, ledger_rows):
+    r = client.get("/transactions")
+
+    assert _types_and_dates(r) == [("BONUS", "2026-09-20"), ("BUY", "2026-09-10"),
+                                   ("BUY", "2026-09-01")]
+
+
+def test_transactions_filter_by_account_type_and_dates(client, ledger_rows):
+    assert len(client.get("/transactions", params={"account_id": "ACC2"}).json()) == 1
+    assert _types_and_dates(client.get("/transactions", params={"txn_type": "BONUS"})) == [
+        ("BONUS", "2026-09-20")]
+    r = client.get("/transactions", params={"from": "2026-09-05", "to": "2026-09-15"})
+    assert _types_and_dates(r) == [("BUY", "2026-09-10")]
+
+
+def test_a_reversed_transaction_names_its_reversal(client, ledger_rows):
+    mirror = client.post(f"/transactions/{ledger_rows.id}/reverse", json={"reason": "typo"}).json()
+
+    rows = {t["id"]: t for t in client.get("/transactions").json()}
+
+    assert rows[ledger_rows.id]["reversed_by"] == mirror["id"]
+    assert rows[mirror["id"]]["reverses_txn_id"] == ledger_rows.id
+    assert rows[mirror["id"]]["reversed_by"] is None
+
+
+def test_a_bonus_row_carries_its_ratio(client, ledger_rows):
+    [bonus] = client.get("/transactions", params={"txn_type": "BONUS"}).json()
+
+    assert (bonus["ratio_from"], bonus["ratio_to"]) == (1, 1)
+
+
+def test_a_reversed_date_range_is_rejected(client, ledger_rows):
+    r = client.get("/transactions", params={"from": "2026-09-20", "to": "2026-09-01"})
+
+    assert r.status_code == 422
+
+
+def test_an_unknown_type_is_rejected(client, ledger_rows):
+    assert client.get("/transactions", params={"txn_type": "GIFT"}).status_code == 422

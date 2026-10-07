@@ -66,6 +66,10 @@ class TransactionOut(BaseModel):
     net_amount: Decimal
     notes: str | None
     reverses_txn_id: str | None
+    ratio_from: int | None
+    ratio_to: int | None
+    # Set on an original that has been reversed: the id of its reversing entry.
+    reversed_by: str | None = None
 
     # Decimals serialize as JSON strings. A JSON number would be parsed as a
     # float by most clients, reintroducing exactly the imprecision the schema

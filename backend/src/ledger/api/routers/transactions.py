@@ -1,10 +1,11 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from ledger.api.deps import get_session, get_today
 from ledger.api.schemas import ReverseRequest, TransactionCreate, TransactionOut
+from ledger.domain.enums import TxnType
 from ledger.repositories.accounts import AccountRepository
 from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.transactions import TransactionRepository
@@ -21,9 +22,31 @@ router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 @router.get("", response_model=list[TransactionOut])
 def list_transactions(
-    instrument_id: str | None = None, session: Session = Depends(get_session)
+    account_id: str | None = None,
+    instrument_id: str | None = None,
+    txn_type: TxnType | None = None,
+    start: date | None = Query(None, alias="from"),
+    end: date | None = Query(None, alias="to"),
+    session: Session = Depends(get_session),
 ):
-    return TransactionRepository(session).list_for_replay(instrument_id=instrument_id)
+    """The ledger, newest first. Both rows of a reversal are always listed."""
+    if start and end and start > end:
+        raise HTTPException(422, "`from` must not be after `to`")
+    repo = TransactionRepository(session)
+    reversed_by = repo.reversal_map()
+    rows = repo.list_filtered(
+        account_id=account_id,
+        instrument_id=instrument_id,
+        txn_type=txn_type.value if txn_type else None,
+        start=start,
+        end=end,
+    )
+    return [
+        TransactionOut.model_validate(t, from_attributes=True).model_copy(
+            update={"reversed_by": reversed_by.get(t.id)}
+        )
+        for t in rows
+    ]
 
 
 @router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)

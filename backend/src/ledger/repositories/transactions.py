@@ -25,6 +25,40 @@ class TransactionRepository:
             stmt = stmt.where(Transaction.instrument_id == instrument_id)
         return list(self.session.scalars(stmt))
 
+    def list_filtered(
+        self,
+        *,
+        account_id: str | None = None,
+        instrument_id: str | None = None,
+        txn_type: str | None = None,
+        start: date | None = None,
+        end: date | None = None,
+    ) -> list[Transaction]:
+        """The ledger as a person reads it: newest first."""
+        stmt = select(Transaction)
+        if account_id is not None:
+            stmt = stmt.where(Transaction.account_id == account_id)
+        if instrument_id is not None:
+            stmt = stmt.where(Transaction.instrument_id == instrument_id)
+        if txn_type is not None:
+            stmt = stmt.where(Transaction.txn_type == txn_type)
+        if start is not None:
+            stmt = stmt.where(Transaction.trade_date >= start)
+        if end is not None:
+            stmt = stmt.where(Transaction.trade_date <= end)
+        stmt = stmt.order_by(
+            Transaction.trade_date.desc(), Transaction.created_at.desc(), Transaction.id.desc()
+        )
+        return list(self.session.scalars(stmt))
+
+    def reversal_map(self) -> dict[str, str]:
+        """Original transaction id -> the id of the entry that reverses it."""
+        rows = self.session.execute(
+            select(Transaction.reverses_txn_id, Transaction.id)
+            .where(Transaction.reverses_txn_id.is_not(None))
+        )
+        return {original: mirror for original, mirror in rows}
+
     def exists_external_ref(self, external_ref: str) -> bool:
         stmt = select(Transaction.id).where(
             Transaction.external_ref == external_ref
