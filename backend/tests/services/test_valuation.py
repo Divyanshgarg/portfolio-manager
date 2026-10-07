@@ -245,3 +245,87 @@ def test_valuations_rebuild_refuses_a_reversed_range(seeded):
     assert result.exit_code != 0
     assert "Traceback" not in result.output
     assert "--from" in result.output
+
+
+from ledger.services.ledger_service import LedgerService as _Ledger
+
+EX_DATE = date(2025, 8, 26)
+
+
+def hdfc_history(session):
+    """The demo's real HDFC Bank trades: 120 held before the 1:1 bonus, 240 after."""
+    book(session, TxnType.BUY, date(2021, 3, 12), "240", "1551.95")
+    book(session, TxnType.BUY, date(2023, 8, 8), "180", "1649.90")
+    book(session, TxnType.SELL, date(2025, 8, 1), "300", "2012.20")
+    bonus = _Ledger(session).book(
+        account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BONUS,
+        trade_date=EX_DATE, quantity=Decimal("0"), price=Decimal("0"),
+        ratio_from=1, ratio_to=1,
+    )
+    price(session, date(2025, 8, 25), "1960.00")
+    session.commit()
+    return bonus
+
+
+def test_value_as_of_halves_a_pre_bonus_price_on_the_ex_date(seeded):
+    hdfc_history(seeded)
+
+    [v] = ValuationService(seeded).value_as_of(EX_DATE)
+
+    assert v.quantity == Decimal("240")
+    assert v.price == Decimal("980.0000")
+    assert v.market_value == Decimal("235200.00")
+    assert (v.stale, v.price_adjusted) == (True, True)
+
+
+def test_value_as_of_uses_the_ex_date_close_unscaled(seeded):
+    hdfc_history(seeded)
+    price(seeded, EX_DATE, "985.50")
+    seeded.commit()
+
+    [v] = ValuationService(seeded).value_as_of(EX_DATE)
+
+    assert v.price == Decimal("985.5000")
+    assert (v.stale, v.price_adjusted) == (False, False)
+
+
+def test_a_reversed_bonus_leaves_the_price_alone(seeded):
+    bonus = hdfc_history(seeded)
+    _Ledger(seeded).reverse(bonus.id, reason="booked in error")
+    seeded.commit()
+
+    [v] = ValuationService(seeded).value_as_of(EX_DATE)
+
+    assert v.quantity == Decimal("120")
+    assert v.price == Decimal("1960.0000")
+    assert v.price_adjusted is False
+
+
+def test_rebuild_daily_stores_the_flags(seeded):
+    hdfc_history(seeded)
+    svc = ValuationService(seeded)
+
+    svc.rebuild_daily(start=date(2025, 8, 25), end=date(2025, 8, 26))
+    seeded.commit()
+
+    flags = seeded.execute(
+        select(DailyValuation.valuation_date, DailyValuation.stale,
+               DailyValuation.price_adjusted, DailyValuation.market_value)
+        .order_by(DailyValuation.valuation_date)
+    ).all()
+    assert flags == [
+        (date(2025, 8, 25), False, False, Decimal("235200.00")),   # 120 x 1960.00
+        (date(2025, 8, 26), True, True, Decimal("235200.00")),     # 240 x 980.00
+    ]
+
+
+def test_the_series_counts_stale_and_adjusted_rows(seeded):
+    hdfc_history(seeded)
+    svc = ValuationService(seeded)
+    svc.rebuild_daily(start=date(2025, 8, 25), end=date(2025, 9, 1))
+    seeded.commit()
+
+    points = {p.valuation_date: p for p in svc.series(date(2025, 8, 25), date(2025, 9, 1))}
+
+    assert (points[date(2025, 8, 25)].stale, points[date(2025, 8, 25)].adjusted) == (0, 0)
+    assert (points[date(2025, 8, 26)].stale, points[date(2025, 8, 26)].adjusted) == (1, 1)

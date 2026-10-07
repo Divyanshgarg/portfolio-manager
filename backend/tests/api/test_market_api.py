@@ -108,10 +108,12 @@ def test_the_valuation_series_sums_every_position_per_day(client, market):
     assert thursday == {
         "valuation_date": "2026-09-17", "market_value": "71300.00", "cost_basis": "80000.00",
         "unrealized_gain": "1300.00", "positions": 2, "unpriced": 1,
+        "stale": 0, "adjusted": 0,
     }
     assert friday == {
         "valuation_date": "2026-09-18", "market_value": "83614.00", "cost_basis": "80000.00",
         "unrealized_gain": "3614.00", "positions": 2, "unpriced": 0,
+        "stale": 0, "adjusted": 0,
     }
     assert on_the_wire(r.text, "market_value", '"83614.00"')
 
@@ -181,5 +183,25 @@ def test_a_day_with_every_position_unpriced_totals_zero_not_an_error(client, mar
     assert r.json() == [{
         "valuation_date": "2026-09-10", "market_value": "0.00", "cost_basis": "80000.00",
         "unrealized_gain": "0.00", "positions": 2, "unpriced": 2,
+        "stale": 0, "adjusted": 0,
     }]
     assert on_the_wire(r.text, "market_value", '"0.00"')
+
+
+def test_positions_carry_the_price_adjusted_flag(client):
+    r = client.get("/positions", params={"as_of": "2026-09-18"})
+
+    assert by_instrument(r.json())["HDFCBANK"]["price_adjusted"] is False
+
+
+def test_valuation_points_carry_stale_and_adjusted_counts(market, client):
+    ValuationService(market).rebuild_daily(start=FRIDAY, end=date(2026, 9, 28))
+    market.commit()
+
+    r = client.get("/valuations", params={"from": "2026-09-18", "to": "2026-09-28"})
+
+    points = {p["valuation_date"]: p for p in r.json()}
+    assert (points["2026-09-18"]["stale"], points["2026-09-18"]["adjusted"]) == (0, 0)
+    # Both holdings last priced on the 18th: more than five days old by the 24th.
+    assert points["2026-09-24"]["stale"] == 2
+    assert points["2026-09-24"]["adjusted"] == 0

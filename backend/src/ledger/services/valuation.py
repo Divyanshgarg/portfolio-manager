@@ -11,7 +11,12 @@ from sqlalchemy.orm import Session
 
 from ledger.domain.money import ZERO, money
 from ledger.domain.replay import replay
-from ledger.domain.valuation import PositionValue, PricePoint, value_positions
+from ledger.domain.valuation import (
+    PositionValue,
+    PricePoint,
+    adjustments_from_events,
+    value_positions,
+)
 from ledger.models import DailyValuation
 from ledger.repositories.prices import PriceRepository, StoredPrice
 from ledger.services.recompute import RecomputeService
@@ -64,6 +69,8 @@ class SeriesPoint:
     unrealized_gain: Decimal
     positions: int
     unpriced: int
+    stale: int
+    adjusted: int
 
 
 class ValuationService:
@@ -80,8 +87,9 @@ class ValuationService:
 
     def value_as_of(self, as_of: date) -> tuple[PositionValue, ...]:
         """Every open position on `as_of`, at the latest price on or before it."""
-        positions = replay(self._events(), as_of=as_of).positions
-        return value_positions(positions, self._latest, as_of)
+        events = self._events()
+        positions = replay(events, as_of=as_of).positions
+        return value_positions(positions, self._latest, as_of, adjustments_from_events(events))
 
     def rebuild_daily(self, *, end: date, start: date | None = None) -> DailyRebuildReport:
         """Replace daily_valuations for every calendar day in [start, end].
@@ -102,11 +110,13 @@ class ValuationService:
         )
         index = PriceIndex(self.prices.up_to({e.instrument_id for e in events}, end))
 
+        adjustments = adjustments_from_events(events)
         rows: list[dict] = []
         days = (end - start).days + 1
         for n in range(days):
             day = start + timedelta(days=n)
-            for v in value_positions(replay(events, as_of=day).positions, index.lookup, day):
+            positions = replay(events, as_of=day).positions
+            for v in value_positions(positions, index.lookup, day, adjustments):
                 rows.append({
                     "valuation_date": day,
                     "account_id": v.account_id,
@@ -117,6 +127,8 @@ class ValuationService:
                     "market_value": v.market_value,
                     "cost_basis": v.cost_basis,
                     "unrealized_gain": v.unrealized_gain,
+                    "stale": v.stale,
+                    "price_adjusted": v.price_adjusted,
                 })
         if rows:
             self.session.execute(insert(DailyValuation), rows)
@@ -133,6 +145,8 @@ class ValuationService:
                 func.sum(dv.unrealized_gain),
                 func.count(),
                 func.count().filter(dv.price.is_(None)),
+                func.count().filter(dv.stale.is_(True)),
+                func.count().filter(dv.price_adjusted.is_(True)),
             )
             .where(dv.valuation_date.between(start, end))
             .group_by(dv.valuation_date)
@@ -140,6 +154,8 @@ class ValuationService:
         )
         # SUM over only-null rows is NULL, hence the `or ZERO`.
         return [
-            SeriesPoint(day, money(value or ZERO), money(cost), money(gain or ZERO), count, unpriced)
-            for day, value, cost, gain, count, unpriced in self.session.execute(stmt)
+            SeriesPoint(day, money(value or ZERO), money(cost), money(gain or ZERO),
+                        count, unpriced, stale, adjusted)
+            for day, value, cost, gain, count, unpriced, stale, adjusted
+            in self.session.execute(stmt)
         ]

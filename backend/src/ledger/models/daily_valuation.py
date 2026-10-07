@@ -1,7 +1,8 @@
 from datetime import date
 
-from sqlalchemy import Date, ForeignKey
+from sqlalchemy import Boolean, Date, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql.expression import false
 
 from ledger.models.base import Base, Money, Quantity
 from ledger.models.base import Price as PriceNumeric
@@ -27,3 +28,7 @@ class DailyValuation(Base):
     # The REMAINING cost, from the replay.
     cost_basis: Mapped[object] = mapped_column(Money)
     unrealized_gain: Mapped[object | None] = mapped_column(Money, nullable=True)
+    # Older than STALE_AFTER_DAYS, or carried across an ex-date. Written by
+    # rebuild_daily from the domain's own rule, so SQL never restates it.
+    stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    price_adjusted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

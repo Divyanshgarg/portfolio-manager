@@ -45,7 +45,7 @@ def positions(
     total = summarize(values, day)
     typer.echo(
         f"total      value={total.market_value:>14} cost={total.cost_basis:>14} "
-        f"gain={total.unrealized_gain:>12} unpriced={total.unpriced} stale={total.stale}"
+        f"gain={total.unrealized_gain:>12} unpriced={total.unpriced} stale={total.stale} adjusted={total.adjusted}"
     )
 
 
@@ -59,6 +59,7 @@ def _position_line(v: PositionValue) -> str:
         f"cost={v.cost_basis:>14} price={_dash(v.price):>12} on={_dash(v.price_date):>10} "
         f"value={_dash(v.market_value):>14} gain={_dash(v.unrealized_gain):>12}"
         + ("  STALE" if v.stale else "")
+        + ("  ADJUSTED" if v.price_adjusted else "")
     )
 
 

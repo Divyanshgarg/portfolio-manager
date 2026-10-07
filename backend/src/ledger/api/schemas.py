@@ -131,6 +131,7 @@ class PositionValueOut(BaseModel):
     market_value: Decimal | None
     unrealized_gain: Decimal | None
     stale: bool
+    price_adjusted: bool
 
     @field_serializer("quantity", "cost_basis")
     def _decimal_as_string(self, v: Decimal) -> str:
@@ -150,6 +151,8 @@ class ValuationPointOut(BaseModel):
     unrealized_gain: Decimal
     positions: int
     unpriced: int
+    stale: int
+    adjusted: int
 
     @field_serializer("market_value", "cost_basis", "unrealized_gain")
     def _decimal_as_string(self, v: Decimal) -> str:
