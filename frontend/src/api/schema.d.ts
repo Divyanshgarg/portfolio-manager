@@ -310,7 +310,7 @@ export interface components {
              * Currency
              * @default INR
              */
-            currency: string;
+            currency?: string;
             /** Id */
             id: string;
             /** Institution */
@@ -424,7 +424,7 @@ export interface components {
              * Currency
              * @default INR
              */
-            currency: string;
+            currency?: string;
             /** Exchange */
             exchange?: string | null;
             /** Id */
@@ -560,7 +560,7 @@ export interface components {
              * Fees
              * @default 0
              */
-            fees: number | string;
+            fees?: number | string;
             /** Instrument Id */
             instrument_id?: string | null;
             /** Notes */
@@ -577,7 +577,7 @@ export interface components {
              * Taxes
              * @default 0
              */
-            taxes: number | string;
+            taxes?: number | string;
             /**
              * Trade Date
              * Format: date

@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "openapi": "openapi-typescript src/api/openapi.json -o src/api/schema.d.ts"
+    "openapi": "openapi-typescript src/api/openapi.json -o src/api/schema.d.ts --default-non-nullable false"
   },
   "dependencies": {
     "@tanstack/react-query": "5.104.1",

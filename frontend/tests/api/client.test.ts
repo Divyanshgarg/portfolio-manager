@@ -73,4 +73,12 @@ describe("detailOf", () => {
     expect(detailOf(null, 502)).toBe("HTTP 502");
     expect(detailOf({ other: 1 }, 400)).toBe("HTTP 400");
   });
+
+  it("does not throw on non-object list items", () => {
+    expect(detailOf({ detail: [null, "bad", 7] }, 422)).toBe("null\nbad\n7");
+  });
+
+  it("falls back to the status for an empty detail list", () => {
+    expect(detailOf({ detail: [] }, 422)).toBe("HTTP 422");
+  });
 });

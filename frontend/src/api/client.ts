@@ -42,15 +42,14 @@ export function detailOf(body: unknown, status: number): string {
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") return detail;
     if (Array.isArray(detail)) {
-      return detail
-        .map((item: ValidationItem) => {
-          const loc = Array.isArray(item.loc)
-            ? item.loc.filter((part) => part !== "body").join(".")
-            : "";
-          const msg = String(item.msg ?? "invalid");
-          return loc ? `${loc}: ${msg}` : msg;
-        })
-        .join("\n");
+      const lines = detail.map((item: unknown) => {
+        if (typeof item !== "object" || item === null) return String(item);
+        const { loc: rawLoc, msg: rawMsg } = item as ValidationItem;
+        const loc = Array.isArray(rawLoc) ? rawLoc.filter((part) => part !== "body").join(".") : "";
+        const msg = String(rawMsg ?? "invalid");
+        return loc ? `${loc}: ${msg}` : msg;
+      });
+      if (lines.length > 0) return lines.join("\n");
     }
   }
   return `HTTP ${status}`;
