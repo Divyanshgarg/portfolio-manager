@@ -329,3 +329,25 @@ def test_the_series_counts_stale_and_adjusted_rows(seeded):
 
     assert (points[date(2025, 8, 25)].stale, points[date(2025, 8, 25)].adjusted) == (0, 0)
     assert (points[date(2025, 8, 26)].stale, points[date(2025, 8, 26)].adjusted) == (1, 1)
+
+
+def test_refresh_from_clamps_to_the_first_trade_and_ends_today(seeded):
+    book(seeded, TxnType.BUY, date(2026, 9, 1), "100", "700.00")
+    price(seeded, FRIDAY, "731.00")
+    seeded.commit()
+
+    report = ValuationService(seeded).refresh_from(date(2026, 1, 1), today=SUNDAY)
+
+    assert (report.start, report.end) == (date(2026, 9, 1), SUNDAY)
+    assert report.days == 20
+
+
+def test_refresh_from_a_future_date_does_nothing(seeded):
+    book(seeded, TxnType.BUY, date(2026, 9, 1), "100", "700.00")
+    seeded.commit()
+
+    assert ValuationService(seeded).refresh_from(date(2026, 12, 1), today=SUNDAY) is None
+
+
+def test_refresh_from_an_empty_ledger_does_nothing(seeded):
+    assert ValuationService(seeded).refresh_from(FRIDAY, today=SUNDAY) is None

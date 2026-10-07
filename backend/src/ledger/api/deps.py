@@ -8,11 +8,13 @@ database plumbing.
 from collections.abc import Iterator
 from datetime import date, timedelta
 
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ledger.clock import today_in_india
 from ledger.db import SessionLocal
+from ledger.pricing.http import make_client
+from ledger.services.pricing import PriceService, build_price_service
 
 DEFAULT_WINDOW_DAYS = 365
 
@@ -25,6 +27,14 @@ def get_session() -> Iterator[Session]:
 def get_today() -> date:
     """Today in India. A dependency, so tests can pin the date."""
     return today_in_india()
+
+
+def get_price_service(
+    session: Session = Depends(get_session), today: date = Depends(get_today)
+) -> Iterator[PriceService]:
+    """The price service wired to the real sources, for one request."""
+    with make_client() as client:
+        yield build_price_service(session, client, today)
 
 
 def date_window(start: date | None, end: date | None) -> tuple[date, date]:

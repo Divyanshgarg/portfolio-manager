@@ -134,6 +134,20 @@ class ValuationService:
             self.session.execute(insert(DailyValuation), rows)
         return DailyRebuildReport(start, end, days, len(rows))
 
+    def refresh_from(self, start: date, today: date) -> DailyRebuildReport | None:
+        """Rebuild the series from `start` to `today` after a write. The caller commits.
+
+        A start before the first trade begins at the first trade instead. A
+        start after today (a future-dated trade) has nothing to rebuild yet.
+        """
+        events = self._events()
+        if not events:
+            return None
+        start = max(start, min(e.trade_date for e in events))
+        if start > today:
+            return None
+        return self.rebuild_daily(start=start, end=today)
+
     def series(self, start: date, end: date) -> list[SeriesPoint]:
         """Daily totals from daily_valuations. Run rebuild_daily to refresh it."""
         dv = DailyValuation

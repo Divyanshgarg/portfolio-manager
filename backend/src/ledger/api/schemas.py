@@ -169,6 +169,21 @@ class PriceOut(BaseModel):
         return str(v)
 
 
+class FetchReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    prices_written: int
+    days_ok: int
+    days_no_trading: int
+    days_failed: int
+    days_pending: int
+    days_skipped: int
+    failures: list[str]
+    unroutable: list[str]
+    unmatched: list[str]
+    earliest_price_date: date | None
+
+
 class ClassWeightOut(BaseModel):
     asset_class: str
     market_value: Decimal

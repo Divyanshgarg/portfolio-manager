@@ -1,7 +1,9 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from ledger.api.deps import get_session
+from ledger.api.deps import get_session, get_today
 from ledger.api.schemas import ReverseRequest, TransactionCreate, TransactionOut
 from ledger.repositories.accounts import AccountRepository
 from ledger.repositories.instruments import InstrumentRepository
@@ -12,6 +14,7 @@ from ledger.services.ledger_service import (
     LedgerService,
     TransactionNotFound,
 )
+from ledger.services.valuation import ValuationService
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -24,7 +27,11 @@ def list_transactions(
 
 
 @router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
-def create_transaction(body: TransactionCreate, session: Session = Depends(get_session)):
+def create_transaction(
+    body: TransactionCreate,
+    session: Session = Depends(get_session),
+    today: date = Depends(get_today),
+):
     # Check the referenced rows exist before booking. Without this the insert
     # fails on a foreign key and surfaces as a 500, which reads as a server
     # fault rather than the client error it is.
@@ -63,6 +70,8 @@ def create_transaction(body: TransactionCreate, session: Session = Depends(get_s
     except ValueError as exc:
         # money() rejects a non-finite value. That is bad input, not a fault.
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    # Same transaction as the write: if the rebuild fails, nothing is booked.
+    ValuationService(session).refresh_from(txn.trade_date, today)
     session.commit()
     return txn
 
@@ -84,7 +93,10 @@ def delete_transaction(txn_id: str):
     "/{txn_id}/reverse", response_model=TransactionOut, status_code=status.HTTP_201_CREATED
 )
 def reverse_transaction(
-    txn_id: str, body: ReverseRequest, session: Session = Depends(get_session)
+    txn_id: str,
+    body: ReverseRequest,
+    session: Session = Depends(get_session),
+    today: date = Depends(get_today),
 ):
     svc = LedgerService(session)
     try:
@@ -98,5 +110,7 @@ def reverse_transaction(
         # reversal never restores the original, so it is a client error --
         # unmapped it would surface as an opaque 500.
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    # Same transaction as the write: if the rebuild fails, nothing is booked.
+    ValuationService(session).refresh_from(mirror.trade_date, today)
     session.commit()
     return mirror
