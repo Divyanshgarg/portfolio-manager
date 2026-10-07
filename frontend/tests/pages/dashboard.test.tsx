@@ -1,0 +1,96 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import * as f from "../msw/fixtures";
+import { API } from "../msw/handlers";
+import { server } from "../msw/server";
+import { renderRoute } from "../render";
+
+function captureValuationRequests() {
+  const seen: string[] = [];
+  server.use(http.get(`${API}/valuations`, ({ request }) => {
+    seen.push(new URL(request.url).search);
+    return HttpResponse.json(f.valuations);
+  }));
+  return seen;
+}
+
+describe("Dashboard", () => {
+  it("shows net worth, invested and gain formatted from the server's strings", async () => {
+    renderRoute("/");
+
+    expect(await screen.findByTestId("net-worth")).toHaveTextContent("₹6,17,791.59");
+    expect(screen.getByTestId("invested")).toHaveTextContent("₹4,60,172.58");
+    expect(screen.getByTestId("unrealized-gain")).toHaveTextContent("+₹1,57,619.01");
+    expect(screen.getByText("+34.25%")).toBeInTheDocument();
+  });
+
+  it("shows price freshness and its warnings", async () => {
+    server.use(http.get(`${API}/portfolio/summary`, () =>
+      HttpResponse.json({ ...f.summary, stale: 1, adjusted: 1 })));
+    renderRoute("/");
+
+    expect(await screen.findByText("Prices as of 06 Oct 2026")).toBeInTheDocument();
+    expect(screen.getByText("1 stale")).toBeInTheDocument();
+    expect(screen.getByText("1 adjusted")).toBeInTheDocument();
+  });
+
+  it("refreshes prices and reports the outcome", async () => {
+    renderRoute("/");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh prices" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Stored 12 prices");
+  });
+
+  it("shows a refresh's problems as a warning", async () => {
+    server.use(http.post(`${API}/prices/fetch`, () =>
+      HttpResponse.json({ ...f.fetchReport, failures: ["nse 2026-10-06: HTTP 503"] })));
+    renderRoute("/");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh prices" }));
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("nse 2026-10-06: HTTP 503");
+  });
+
+  it("asks for a year of history by default and the chosen range after a click", async () => {
+    const seen = captureValuationRequests();
+    renderRoute("/");
+
+    await waitFor(() => expect(seen).toContain("?from=2025-10-07&to=2026-10-07"));
+    await userEvent.click(within(screen.getByRole("group", { name: "Range" })).getByRole("button", { name: "3M" }));
+
+    await waitFor(() => expect(seen).toContain("?from=2026-07-07&to=2026-10-07"));
+    expect(screen.getByRole("button", { name: "3M" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("lists the allocation with value and weight", async () => {
+    renderRoute("/");
+
+    const legend = await screen.findByRole("list", { name: "Allocation" });
+    expect(within(legend).getByText("Equity")).toBeInTheDocument();
+    expect(within(legend).getByText("₹4,83,090.00")).toBeInTheDocument();
+    expect(within(legend).getByText("78.20%")).toBeInTheDocument();
+  });
+
+  it("invites a first transaction when there are no holdings", async () => {
+    server.use(http.get(`${API}/portfolio/summary`, () =>
+      HttpResponse.json({ ...f.summary, positions: 0, market_value: "0.00", cost_basis: "0.00",
+                          unrealized_gain: "0.00", unrealized_gain_pct: null, by_asset_class: [] })));
+    renderRoute("/");
+
+    expect(await screen.findByText("No holdings yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add a transaction" })).toHaveAttribute("href", "/transactions");
+  });
+
+  it("shows the API's error with a retry", async () => {
+    server.use(http.get(`${API}/portfolio/summary`, () =>
+      HttpResponse.json({ detail: "database unavailable" }, { status: 503 })));
+    renderRoute("/");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("database unavailable");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+});
