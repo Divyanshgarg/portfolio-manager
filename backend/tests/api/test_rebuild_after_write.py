@@ -72,6 +72,26 @@ def test_a_failed_rebuild_rolls_back_the_transaction(app, monkeypatch):
     assert client.get("/transactions").json() == []
 
 
+def test_an_oversell_is_a_422_and_books_nothing(client):
+    r = client.post("/transactions", json={**BUY, "txn_type": "SELL", "quantity": "5"})
+
+    assert r.status_code == 422
+    assert isinstance(r.json()["detail"], str) and r.json()["detail"]
+    assert client.get("/transactions").json() == []
+
+
+def test_reversing_a_buy_a_later_sell_depends_on_is_a_422_and_books_no_mirror(client):
+    buy = client.post("/transactions", json=BUY).json()
+    sell = client.post("/transactions", json={**BUY, "txn_type": "SELL", "trade_date": "2026-09-18"})
+    assert sell.status_code == 201
+
+    r = client.post(f"/transactions/{buy['id']}/reverse", json={"reason": "typo"})
+
+    assert r.status_code == 422
+    assert isinstance(r.json()["detail"], str) and r.json()["detail"]
+    assert len(client.get("/transactions").json()) == 2
+
+
 class StubPriceService:
     """Stores one price the way the real service would, and reports it."""
 

@@ -349,5 +349,16 @@ def test_refresh_from_a_future_date_does_nothing(seeded):
     assert ValuationService(seeded).refresh_from(date(2026, 12, 1), today=SUNDAY) is None
 
 
+def test_refresh_from_a_trade_dated_today_rebuilds_todays_row(seeded):
+    book(seeded, TxnType.BUY, SUNDAY, "100", "700.00")
+    price(seeded, FRIDAY, "731.00")
+    seeded.commit()
+
+    report = ValuationService(seeded).refresh_from(SUNDAY, today=SUNDAY)
+
+    assert report is not None
+    assert (report.start, report.end, report.days) == (SUNDAY, SUNDAY, 1)
+
+
 def test_refresh_from_an_empty_ledger_does_nothing(seeded):
     assert ValuationService(seeded).refresh_from(FRIDAY, today=SUNDAY) is None

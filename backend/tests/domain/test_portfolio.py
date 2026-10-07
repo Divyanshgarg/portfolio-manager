@@ -25,6 +25,10 @@ def test_pct_rounds_half_up_to_two_places():
     assert pct(Decimal("-1300.00"), Decimal("70000.00")) == Decimal("-1.86")
 
 
+def test_pct_rounds_an_exact_half_up_not_to_even():
+    assert pct(Decimal("1"), Decimal("800")) == Decimal("0.13")    # 0.125; half-even gives 0.12
+
+
 def test_pct_of_zero_is_none_not_an_error():
     assert pct(Decimal("5"), Decimal("0")) is None
     assert pct(Decimal("0"), Decimal("0.00")) is None
@@ -48,7 +52,9 @@ def test_allocation_groups_priced_value_by_class_largest_first():
 
 
 def test_allocation_breaks_ties_by_class_name():
-    values = [value("B", "1.00", "50.00"), value("A", "1.00", "50.00")]
+    # The alphabetically-later class comes first, so only the tie-break key
+    # (not input order) can put DEBT before GOLD.
+    values = [value("A", "1.00", "50.00"), value("B", "1.00", "50.00")]
 
     result = allocation(values, {"A": "GOLD", "B": "DEBT"})
 

@@ -300,6 +300,34 @@ def test_transactions_filter_by_account_type_and_dates(client, ledger_rows):
     assert _types_and_dates(r) == [("BUY", "2026-09-10")]
 
 
+def test_date_filter_ends_are_inclusive_and_from_may_equal_to(client, ledger_rows):
+    one = client.get("/transactions", params={"from": "2026-09-10", "to": "2026-09-10"})
+    assert one.status_code == 200
+    assert _types_and_dates(one) == [("BUY", "2026-09-10")]
+
+    both = client.get("/transactions", params={"from": "2026-09-01", "to": "2026-09-20"})
+    assert _types_and_dates(both) == [("BONUS", "2026-09-20"), ("BUY", "2026-09-10"),
+                                      ("BUY", "2026-09-01")]
+
+
+def test_a_reversed_range_is_a_422(client, ledger_rows):
+    r = client.get("/transactions", params={"from": "2026-09-11", "to": "2026-09-10"})
+
+    assert r.status_code == 422
+
+
+def test_same_day_transactions_list_the_later_booked_first(client, seeded):
+    svc = _Ledger(seeded)
+    for qty in ("1", "2", "3", "4", "5", "6"):       # random ids: 6 rows make an id-order pass 1 in 720
+        svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=_T.BUY,
+                 trade_date=_date(2026, 9, 1), quantity=_D(qty), price=_D("700"))
+        seeded.commit()
+
+    quantities = [t["quantity"] for t in client.get("/transactions").json()]
+
+    assert quantities == ["6.0000", "5.0000", "4.0000", "3.0000", "2.0000", "1.0000"]
+
+
 def test_a_reversed_transaction_names_its_reversal(client, ledger_rows):
     mirror = client.post(f"/transactions/{ledger_rows.id}/reverse", json={"reason": "typo"}).json()
 

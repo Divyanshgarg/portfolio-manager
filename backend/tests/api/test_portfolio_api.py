@@ -3,11 +3,12 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete
 
 from ledger.api.app import create_app
 from ledger.api.deps import get_today
 from ledger.domain.enums import TxnType
-from ledger.models import Instrument
+from ledger.models import DailyPrice, Instrument
 from ledger.repositories.prices import PriceRepository
 from ledger.services.ledger_service import LedgerService
 
@@ -125,3 +126,47 @@ def test_an_unpriced_holding_sorts_last_in_its_class_with_null_figures(client):
     assert infy["unrealized_gain_pct"] is None
     assert infy["weight_pct"] is None
     assert rows[0]["weight_pct"] == "100.00"
+
+
+def test_holdings_default_to_today(client):
+    rows = {h["instrument_id"]: h for h in client.get("/holdings").json()}
+
+    assert rows["HDFCBANK"]["price_date"] == "2026-09-18"
+    assert rows["HDFCBANK"]["market_value"] == "73100.00"
+
+
+def test_a_priced_zero_cost_holding_has_a_null_gain_pct_but_a_weight(book, client):
+    """BUY 100, BONUS 1:1, SELL 100: FIFO sells the bought lot, leaving 100 free units."""
+    book.add(make("FREEBIE", "Free Units", "EQUITY"))
+    book.commit()
+    svc = LedgerService(book)
+    svc.book(account_id="ACC1", instrument_id="FREEBIE", txn_type=TxnType.BUY,
+             trade_date=date(2026, 9, 2), quantity=Decimal("100"), price=Decimal("10.00"))
+    svc.book(account_id="ACC1", instrument_id="FREEBIE", txn_type=TxnType.BONUS,
+             trade_date=date(2026, 9, 3), quantity=Decimal("0"), price=Decimal("0"),
+             ratio_from=1, ratio_to=1)
+    svc.book(account_id="ACC1", instrument_id="FREEBIE", txn_type=TxnType.SELL,
+             trade_date=date(2026, 9, 4), quantity=Decimal("100"), price=Decimal("12.00"))
+    PriceRepository(book).upsert("FREEBIE", FRIDAY, Decimal("11.00"), "nse-udiff")
+    book.commit()
+
+    rows = {h["instrument_id"]: h for h in client.get("/holdings", params={"as_of": "2026-09-18"}).json()}
+
+    free = rows["FREEBIE"]
+    assert free["quantity"] == "100.0000"
+    assert free["cost_basis"] == "0.00"
+    assert free["market_value"] == "1100.00"
+    assert free["unrealized_gain_pct"] is None
+    assert free["weight_pct"] is not None
+
+
+def test_latest_price_date_is_the_newest_even_when_every_row_is_stale(book, client):
+    """HDFCBANK is priced only on Thursday, the others on Friday; 30 Sep is past every window."""
+    book.execute(delete(DailyPrice).where(
+        DailyPrice.instrument_id == "HDFCBANK", DailyPrice.price_date == FRIDAY))
+    book.commit()
+
+    body = client.get("/portfolio/summary", params={"as_of": "2026-09-30"}).json()
+
+    assert body["stale"] == 3
+    assert body["latest_price_date"] == "2026-09-18"

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from ledger.api.deps import get_session, get_today
 from ledger.api.schemas import ReverseRequest, TransactionCreate, TransactionOut
 from ledger.domain.enums import TxnType
+from ledger.domain.fifo import InsufficientQuantity
 from ledger.repositories.accounts import AccountRepository
 from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.transactions import TransactionRepository
@@ -94,7 +95,12 @@ def create_transaction(
         # money() rejects a non-finite value. That is bad input, not a fault.
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     # Same transaction as the write: if the rebuild fails, nothing is booked.
-    ValuationService(session).refresh_from(txn.trade_date, today)
+    # An oversell only shows when the ledger is replayed, so it surfaces here;
+    # it is the caller's impossible request, not a server fault.
+    try:
+        ValuationService(session).refresh_from(txn.trade_date, today)
+    except InsufficientQuantity as exc:
+        raise HTTPException(422, str(exc)) from exc
     session.commit()
     return txn
 
@@ -134,6 +140,11 @@ def reverse_transaction(
         # unmapped it would surface as an opaque 500.
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     # Same transaction as the write: if the rebuild fails, nothing is booked.
-    ValuationService(session).refresh_from(mirror.trade_date, today)
+    # Reversing a BUY that a later SELL depends on only shows on replay;
+    # it is the caller's impossible request, not a server fault.
+    try:
+        ValuationService(session).refresh_from(mirror.trade_date, today)
+    except InsufficientQuantity as exc:
+        raise HTTPException(422, str(exc)) from exc
     session.commit()
     return mirror
