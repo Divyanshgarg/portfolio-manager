@@ -37,3 +37,13 @@ def zipped(text: str, name: str = "bhavcopy.csv") -> bytes:
     with zipfile.ZipFile(buffer, "w") as zf:
         zf.writestr(name, text)
     return buffer.getvalue()
+
+
+# NSE index closes, from ind_close_all_06102026.csv. The real file lists
+# Nifty 50 twice with identical values.
+INDEX_HEADER = "Index Name,Index Date,Open Index Value,High Index Value,Low Index Value,Closing Index Value,Points Change,Change(%),Volume,Turnover (Rs. Cr.),P/E,P/B,Div Yield"
+INDEX_NIFTY50 = "Nifty 50,06-10-2026,22603.25,22776.1,22561.6,22776.1,220.35,.98,328807304,28097.24,19.49,2.8,1.21"
+INDEX_NEXT50 = "Nifty Next 50,06-10-2026,69331.2,69978,69177.35,69973.7,759.95,1.1,522699728,10130.85,18.34,3.36,1.04"
+INDEX_BANK = "Nifty Bank,06-10-2026,54901.3,55201,54834.75,55128.4,414.3,.76,214784447,8292.26,13.07,1.66,.72"
+INDEX_VIX = "India VIX,06-10-2026,14.775,14.775,13.52,13.61,-1.17,-7.9,-,-,-,-,-"
+INDEX_CSV = "\n".join([INDEX_HEADER, INDEX_NIFTY50, INDEX_NEXT50, INDEX_NIFTY50, INDEX_BANK, INDEX_VIX]) + "\n"

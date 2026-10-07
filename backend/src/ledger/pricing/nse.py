@@ -109,8 +109,12 @@ class DayResult(NamedTuple):
     detail: str | None = None
 
 
-class NseBhavcopyAdapter:
-    source = "nse"
+class NseArchiveClient:
+    """HTTP access to nsearchives.nseindia.com, shared by every NSE file.
+
+    Retries transient failures with backoff, and knows that a 404 for a past
+    day means "no trading" while a 404 for today means "not published yet".
+    """
 
     def __init__(
         self,
@@ -126,6 +130,33 @@ class NseBhavcopyAdapter:
         self.sleep = sleep
         self.attempts = attempts
         self.backoff_seconds = backoff_seconds
+
+    def _no_file(self, day: date) -> DayResult:
+        if day < self.today:
+            return DayResult(FetchOutcome.NO_TRADING, {})
+        return DayResult(None, {}, "not published yet")
+
+    def _get(self, url: str) -> httpx.Response:
+        """GET with retries on transient failure, returning the last response.
+
+        A 404 is an answer, not a failure, so it is returned at once. A
+        network error that survives every attempt is raised.
+        """
+        for attempt in range(1, self.attempts + 1):
+            try:
+                response = self.client.get(url)
+            except httpx.TransportError:
+                if attempt == self.attempts:
+                    raise
+            else:
+                if response.status_code not in _RETRYABLE or attempt == self.attempts:
+                    return response
+            self.sleep(self.backoff_seconds * 2 ** (attempt - 1))
+        raise AssertionError("unreachable")
+
+
+class NseBhavcopyAdapter(NseArchiveClient):
+    source = "nse"
 
     def supports(self, instrument) -> bool:
         return instrument.exchange == "NSE" and bool(instrument.isin)
@@ -162,26 +193,3 @@ class NseBhavcopyAdapter:
                 FetchOutcome.FAILED, {}, f"the file for {day} carries closes dated {foreign}"
             )
         return DayResult(FetchOutcome.OK, quotes)
-
-    def _no_file(self, day: date) -> DayResult:
-        if day < self.today:
-            return DayResult(FetchOutcome.NO_TRADING, {})
-        return DayResult(None, {}, "not published yet")
-
-    def _get(self, url: str) -> httpx.Response:
-        """GET with retries on transient failure, returning the last response.
-
-        A 404 is an answer, not a failure, so it is returned at once. A
-        network error that survives every attempt is raised.
-        """
-        for attempt in range(1, self.attempts + 1):
-            try:
-                response = self.client.get(url)
-            except httpx.TransportError:
-                if attempt == self.attempts:
-                    raise
-            else:
-                if response.status_code not in _RETRYABLE or attempt == self.attempts:
-                    return response
-            self.sleep(self.backoff_seconds * 2 ** (attempt - 1))
-        raise AssertionError("unreachable")
