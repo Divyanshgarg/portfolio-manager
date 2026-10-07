@@ -1,11 +1,21 @@
-.PHONY: openapi test test-backend
+.PHONY: dev openapi test test-backend test-frontend e2e
 
 PY := .venv/bin/python
 
+dev:
+	scripts/dev.sh
+
 openapi:
 	$(PY) scripts/export_openapi.py
+	cd frontend && npm run openapi
 
 test-backend:
 	.venv/bin/pytest
 
-test: test-backend
+test-frontend:
+	cd frontend && npm run lint && npm run typecheck && npm test
+
+test: test-backend test-frontend
+
+e2e:
+	cd frontend && npm run e2e
