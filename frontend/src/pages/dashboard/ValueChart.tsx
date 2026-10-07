@@ -6,16 +6,17 @@ import { RangeButtons } from "../../components/RangeButtons";
 import { EmptyState, ErrorState, Skeleton } from "../../components/States";
 import { compactINR, toValueSeries, type ValueDatum } from "../../lib/chart";
 import { formatDate, type Range, rangeStart } from "../../lib/dates";
-import { formatINR } from "../../lib/money";
+import { DASH, formatINR } from "../../lib/money";
 
-function ValueTooltip({ active, payload }: { active?: boolean; payload?: { payload: ValueDatum }[] }) {
+export function ValueTooltip({ active, payload }: { active?: boolean; payload?: { payload: ValueDatum }[] }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-2 text-xs shadow dark:border-slate-700 dark:bg-slate-900">
       <p className="font-medium">{formatDate(d.date)}</p>
-      <p>Value {formatINR(d.valueText)}</p>
+      <p>Value {d.value === null ? DASH : formatINR(d.valueText)}</p>
       <p>Invested {formatINR(d.costText)}</p>
+      {d.unpriced > 0 && <p>{d.unpriced} unpriced</p>}
     </div>
   );
 }

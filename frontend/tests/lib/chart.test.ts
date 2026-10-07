@@ -5,9 +5,27 @@ import * as f from "../msw/fixtures";
 describe("chart transforms", () => {
   it("turns the valuation series into numbers, keeping the original text", () => {
     expect(toValueSeries(f.valuations)[1]).toEqual({
-      date: "2026-10-06", value: 617791.59, cost: 460172.58,
+      date: "2026-10-06", value: 617791.59, cost: 460172.58, unpriced: 0,
       valueText: "617791.59", costText: "460172.58",
     });
+  });
+
+  it("leaves the value empty on a day when no holding has a price", () => {
+    const day = { ...f.valuations[0], market_value: "0.00", positions: 3, unpriced: 3 };
+
+    expect(toValueSeries([day])[0]).toMatchObject({ value: null, valueText: "0.00", unpriced: 3, cost: 460172.58 });
+  });
+
+  it("keeps a numeric value, and the unpriced count, when only some holdings are unpriced", () => {
+    const day = { ...f.valuations[0], market_value: "483588.00", positions: 3, unpriced: 1 };
+
+    expect(toValueSeries([day])[0]).toMatchObject({ value: 483588, unpriced: 1 });
+  });
+
+  it("treats a day with no positions as a real zero, not a missing price", () => {
+    const day = { ...f.valuations[0], market_value: "0.00", positions: 0, unpriced: 0 };
+
+    expect(toValueSeries([day])[0].value).toBe(0);
   });
 
   it("marks live buys and sells only, oldest first, within the window", () => {

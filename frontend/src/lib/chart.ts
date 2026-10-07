@@ -6,7 +6,10 @@
 import type { ClassWeight, Price, Transaction, ValuationPoint } from "../api/client";
 import { assetClassLabel } from "./labels";
 
-export interface ValueDatum { date: string; value: number; cost: number; valueText: string; costText: string }
+/** `value` is null on a day when every holding is unpriced: the API reports "0.00" there, which is not a value. */
+export interface ValueDatum {
+  date: string; value: number | null; cost: number; unpriced: number; valueText: string; costText: string;
+}
 export interface PriceDatum { date: string; close: number; closeText: string }
 export interface TradeMarker { date: string; price: number; kind: "BUY" | "SELL"; quantity: string }
 export interface Slice { key: string; name: string; value: number }
@@ -17,8 +20,9 @@ export const SLICE_COLORS: readonly string[] =
 export const toValueSeries = (points: ValuationPoint[]): ValueDatum[] =>
   points.map((p) => ({
     date: p.valuation_date,
-    value: Number(p.market_value),
+    value: p.positions > 0 && p.unpriced === p.positions ? null : Number(p.market_value),
     cost: Number(p.cost_basis),
+    unpriced: p.unpriced,
     valueText: p.market_value,
     costText: p.cost_basis,
   }));
