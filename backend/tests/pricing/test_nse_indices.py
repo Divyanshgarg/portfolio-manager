@@ -76,6 +76,17 @@ def test_conflicting_duplicates_drop_that_index_and_are_reported():
     assert conflicts == ["nifty 50"]
 
 
+def test_a_third_row_never_revives_an_index_already_in_conflict():
+    """A, then B, then A again: the repeat of A must not look like agreement."""
+    other = INDEX_NIFTY50.replace(",22776.1,220.35", ",22700.0,220.35")
+    quotes, conflicts = parse_index_close(
+        "\n".join([INDEX_HEADER, INDEX_NIFTY50, other, INDEX_NIFTY50])
+    )
+
+    assert "nifty 50" not in quotes
+    assert conflicts == ["nifty 50"]
+
+
 def test_a_blank_or_dash_close_yields_no_quote():
     rows = [INDEX_HEADER,
             "Nifty Alpha 50,06-10-2026,1,1,1,-,0,0,-,-,-,-,-",
@@ -94,6 +105,16 @@ def test_a_trading_day_is_ok_with_its_quotes():
     assert result.quotes["nifty 50"].close == Decimal("22776.1000")
     assert result.detail is None
     assert requested == [index_url(DAY)]
+
+
+def test_a_byte_order_mark_does_not_break_the_header():
+    body = b"\xef\xbb\xbf" + INDEX_CSV.encode("utf-8")
+    nse, _ = adapter({index_url(DAY): httpx.Response(200, content=body)})
+
+    result = nse.fetch_day(DAY)
+
+    assert result.outcome is FetchOutcome.OK
+    assert "nifty 50" in result.quotes
 
 
 def test_conflicts_are_ok_with_a_detail():

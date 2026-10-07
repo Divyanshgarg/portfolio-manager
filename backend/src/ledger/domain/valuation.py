@@ -136,7 +136,7 @@ def value_position(
     factor = carried_factor(adjustments, point.price_date, as_of)
     scaled = point.close if factor is None else point.close * factor
     # From the unrounded product: rounding the scaled price first would lose
-    # value on every unit (3 x 33.3333 is 99.9999, not 100.00).
+    # value on every unit (300 x 33.3333 is 9999.99, not 10000.00).
     market_value = money(position.quantity * scaled)
     return PositionValue(
         account_id=position.account_id,

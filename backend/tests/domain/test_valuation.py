@@ -266,12 +266,12 @@ def test_two_actions_between_price_and_valuation_compound():
 
 
 def test_market_value_uses_the_unrounded_scaled_price():
-    """1/3 of 100.00 is 33.3333...; 3 units must be worth 100.00, not 99.9999."""
+    """1/3 of 100.00 is 33.3333...; 300 units must be worth 10000.00, not 9999.99."""
     third = PriceAdjustment(EX, Decimal(1) / Decimal(3))
-    v = value_position(hdfc("3", "90.00"), PricePoint(BEFORE, Decimal("100.00")), EX, (third,))
+    v = value_position(hdfc("300", "9000.00"), PricePoint(BEFORE, Decimal("100.00")), EX, (third,))
 
     assert v.price == Decimal("33.3333")
-    assert v.market_value == Decimal("100.00")
+    assert v.market_value == Decimal("10000.00")
 
 
 def test_an_unadjusted_price_is_not_flagged_and_keeps_the_age_rule():
@@ -294,12 +294,14 @@ def test_value_positions_applies_each_instruments_own_adjustments():
 
 def test_summarize_counts_adjusted_positions():
     values = [value_position(hdfc(), PricePoint(BEFORE, Decimal("1960.00")), EX, (HALF,)),
-              value_position(hdfc(), PricePoint(EX, Decimal("985.50")), EX, (HALF,))]
+              value_position(hdfc(), PricePoint(EX, Decimal("985.50")), EX, (HALF,)),
+              # Stale by age alone: old, but carried across no action.
+              value_position(hdfc(), PricePoint(date(2025, 8, 1), Decimal("1000.00")), EX, ())]
 
     total = summarize(values, EX)
 
-    assert total.adjusted == 1
-    assert total.stale == 1
+    assert total.adjusted == 1   # not 2: a merely old price is not an adjusted one
+    assert total.stale == 2
 
 
 def test_adjustments_come_from_splits_and_bonuses_only_sorted_by_ex_date():

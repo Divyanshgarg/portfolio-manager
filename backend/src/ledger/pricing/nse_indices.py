@@ -64,7 +64,7 @@ def parse_index_close(text: str) -> tuple[dict[str, Quote], list[str]]:
 
 
 class NseIndexAdapter(NseArchiveClient):
-    source = "nse-index"
+    source = INDEX_SOURCE
 
     def supports(self, instrument) -> bool:
         return instrument.exchange == "INDEX" and bool(instrument.symbol)

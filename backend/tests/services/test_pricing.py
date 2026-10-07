@@ -324,6 +324,37 @@ def test_backfill_skips_settled_index_days_independently_of_equity_days(market):
     assert nse_index.asked == [date(2026, 9, 14), date(2026, 9, 15)]
 
 
+def test_backfill_resumes_index_days_the_log_already_settled(market):
+    FetchLogRepository(market).record("nse-index", date(2026, 9, 14), FetchOutcome.OK)
+    market.commit()
+    nse_index = FakeNseIndex()
+
+    report = service(market, nse_index=nse_index).backfill(date(2026, 9, 14), date(2026, 9, 15))
+
+    assert nse_index.asked == [date(2026, 9, 15)]
+    assert report.days_skipped == 1
+
+
+def test_fetch_latest_rereads_index_days_the_log_already_has(market):
+    """Like the bhavcopy: an OK day may predate the index instrument."""
+    FetchLogRepository(market).record("nse-index", FRIDAY, FetchOutcome.OK)
+    market.commit()
+    nse_index = FakeNseIndex()
+
+    service(market, nse_index=nse_index).fetch_latest()
+
+    assert FRIDAY in nse_index.asked
+
+
+def test_a_failed_index_day_is_reported_under_the_index_source(market):
+    nse_index = FakeNseIndex({FRIDAY: DayResult(FetchOutcome.FAILED, {}, "HTTP 503")})
+
+    report = service(market, nse_index=nse_index).fetch_latest()
+
+    assert FetchLogRepository(market).outcome_for("nse-index", FRIDAY) is FetchOutcome.FAILED
+    assert report.failures == ["nse-index 2026-09-18: HTTP 503"]
+
+
 def test_requests_are_paced_but_the_first_is_not_delayed(market):
     pauses = []
 

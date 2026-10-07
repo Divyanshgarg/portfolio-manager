@@ -105,7 +105,7 @@ def _print_fetch_report(report: FetchReport) -> None:
             "or exchange=INDEX with the NSE index name as symbol, e.g. 'Nifty 50')"
         )
     for instrument_id in report.unmatched:
-        typer.echo(f"no price found: {instrument_id} (check its ISIN or scheme code)")
+        typer.echo(f"no price found: {instrument_id} (check its ISIN, scheme code, or index name in symbol)")
     if report.failures:
         raise typer.Exit(code=1)
 
