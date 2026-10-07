@@ -9,7 +9,7 @@ from ledger.models import Instrument
 from ledger.pricing.nse import DayResult
 from ledger.services.pricing import PriceService
 
-from .fakes import TODAY, FakeAmfi, FakeMfapi, FakeNse, FakeYahoo, nse_quote, ok_day
+from .fakes import TODAY, FakeAmfi, FakeMfapi, FakeNse, FakeNseIndex, nse_quote, ok_day
 
 
 def use_fakes(monkeypatch, nse):
@@ -18,7 +18,7 @@ def use_fakes(monkeypatch, nse):
         cli,
         "build_price_service",
         lambda session, client, today: PriceService(
-            session, nse=nse, amfi=FakeAmfi(), mfapi=FakeMfapi(), yahoo=FakeYahoo(), today=today
+            session, nse=nse, amfi=FakeAmfi(), mfapi=FakeMfapi(), nse_index=FakeNseIndex(), today=today
         ),
     )
 

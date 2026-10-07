@@ -98,7 +98,7 @@ def main() -> None:
                 # price series for Phase 3 to compare returns against.
                 Instrument(
                     id="NIFTY50",
-                    symbol="^NSEI",
+                    symbol="Nifty 50",
                     exchange="INDEX",
                     name="NIFTY 50",
                     asset_class="EQUITY",

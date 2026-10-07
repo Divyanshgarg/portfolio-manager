@@ -2,7 +2,7 @@
 
 import httpx
 
-# NSE's archive and Yahoo both refuse requests that lack a browser User-Agent.
+# NSE's archive refuses requests that lack a browser User-Agent.
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"

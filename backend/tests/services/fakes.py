@@ -11,7 +11,7 @@ from ledger.pricing.amfi import AmfiNavAdapter
 from ledger.pricing.base import PriceSourceError, Quote
 from ledger.pricing.mfapi import MfapiHistoryAdapter
 from ledger.pricing.nse import DayResult, NseBhavcopyAdapter
-from ledger.pricing.yahoo import YahooIndexAdapter
+from ledger.pricing.nse_indices import NseIndexAdapter
 
 TODAY = date(2026, 9, 23)
 
@@ -60,15 +60,15 @@ class FakeMfapi(MfapiHistoryAdapter):
         return self.history.get(scheme_code, [])
 
 
-class FakeYahoo(YahooIndexAdapter):
-    def __init__(self, history=None):
-        super().__init__(None)
-        self.history = history or {}
+class FakeNseIndex(NseIndexAdapter):
+    def __init__(self, days=None):
+        super().__init__(None, today=TODAY)
+        self.days = days or {}
         self.asked = []
 
-    def fetch_history(self, symbol, start, end):
-        self.asked.append((symbol, start, end))
-        return [q for q in self.history.get(symbol, []) if start <= q.price_date <= end]
+    def fetch_day(self, day):
+        self.asked.append(day)
+        return self.days.get(day, DayResult(FetchOutcome.NO_TRADING, {}))
 
 
 def nse_quote(isin, day, close):
@@ -77,3 +77,7 @@ def nse_quote(isin, day, close):
 
 def ok_day(*quotes):
     return DayResult(FetchOutcome.OK, {q.key: q for q in quotes})
+
+
+def index_quote(name, day, close):
+    return Quote(name.casefold(), day, close, "nse-index")

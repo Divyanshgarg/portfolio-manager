@@ -16,8 +16,9 @@ from .fakes import (
     FakeAmfi,
     FakeMfapi,
     FakeNse,
-    FakeYahoo,
+    FakeNseIndex,
     Interrupted,
+    index_quote,
     nse_quote,
     ok_day,
 )
@@ -38,19 +39,19 @@ def market(seeded):
         instrument("INFY", isin=INFY_ISIN, symbol="INFY", exchange="NSE"),
         instrument("TCS", isin="INE467B01029", symbol="TCS", exchange="NSE"),
         instrument("HDFCFLEXI", amfi_scheme_code="118955"),
-        instrument("NIFTY50", symbol="^NSEI", exchange="INDEX"),
+        instrument("NIFTY50", symbol="Nifty 50", exchange="INDEX"),
     ])
     seeded.commit()
     return seeded
 
 
-def service(session, nse=None, amfi=None, mfapi=None, yahoo=None, pause=None):
+def service(session, nse=None, amfi=None, mfapi=None, nse_index=None, pause=None):
     return PriceService(
         session,
         nse=nse or FakeNse(),
+        nse_index=nse_index or FakeNseIndex(),
         amfi=amfi or FakeAmfi(),
         mfapi=mfapi or FakeMfapi(),
-        yahoo=yahoo or FakeYahoo(),
         today=TODAY,
         pause=pause or (lambda: None),
     )
@@ -61,27 +62,7 @@ def test_each_instrument_is_routed_to_one_source(market):
     routes = {i: svc.route(market.get(Instrument, i))
               for i in ("INFY", "HDFCFLEXI", "NIFTY50", "HDFCBANK")}
 
-    assert routes == {"INFY": "nse", "HDFCFLEXI": "amfi", "NIFTY50": "yahoo", "HDFCBANK": None}
-
-
-def test_an_equity_is_never_routed_to_yahoo_even_when_it_has_a_symbol():
-    """Yahoo's equity closes are adjusted. See the Phase 2a spec §2."""
-    svc = service(None)
-
-    assert svc.route(instrument("A", isin="INE040A01034", symbol="HDFCBANK", exchange="NSE")) == "nse"
-    assert svc.route(instrument("B", symbol="HDFCBANK.NS")) is None
-
-
-def test_route_order_is_nse_then_amfi_then_yahoo():
-    """A listed ETF that also carries a scheme code is priced at its market close, not its NAV."""
-    svc = service(None)
-
-    assert svc.route(instrument(
-        "A", isin="INE040A01034", symbol="HDFCBANK", exchange="NSE", amfi_scheme_code="118955"
-    )) == "nse"
-    assert svc.route(instrument(
-        "B", amfi_scheme_code="118955", symbol="^NSEI", exchange="INDEX"
-    )) == "amfi"
+    assert routes == {"INFY": "nse", "HDFCFLEXI": "amfi", "NIFTY50": "nse-index", "HDFCBANK": None}
 
 
 def test_fetch_latest_stores_a_price_from_every_source(market):
@@ -89,7 +70,7 @@ def test_fetch_latest_stores_a_price_from_every_source(market):
         market,
         nse=FakeNse({FRIDAY: ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")))}),
         amfi=FakeAmfi({"118955": Quote("118955", date(2026, 9, 22), Decimal("2243.0140"), "amfi")}),
-        yahoo=FakeYahoo({"^NSEI": [Quote("^NSEI", FRIDAY, Decimal("23346.40"), "yahoo-index")]}),
+        nse_index=FakeNseIndex({FRIDAY: ok_day(index_quote("Nifty 50", FRIDAY, Decimal("23346.40")))}),
     )
 
     report = svc.fetch_latest()
@@ -106,13 +87,6 @@ def test_fetch_latest_asks_nse_about_the_last_seven_days_oldest_first(market):
     service(market, nse=nse).fetch_latest()
 
     assert nse.asked == [TODAY - timedelta(days=n) for n in range(6, -1, -1)]
-
-
-def test_fetch_latest_asks_yahoo_for_the_same_seven_day_window(market):
-    yahoo = FakeYahoo()
-    service(market, yahoo=yahoo).fetch_latest()
-
-    assert yahoo.asked == [("^NSEI", TODAY - timedelta(days=6), TODAY)]
 
 
 def test_fetch_latest_rereads_days_the_log_already_has(market):
@@ -155,7 +129,7 @@ def test_unroutable_and_unmatched_instruments_are_reported_separately(market):
         market,
         nse=FakeNse({FRIDAY: ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")))}),
         amfi=FakeAmfi({"118955": Quote("118955", FRIDAY, Decimal("2242.7570"), "amfi")}),
-        yahoo=FakeYahoo({"^NSEI": [Quote("^NSEI", FRIDAY, Decimal("23346.40"), "yahoo-index")]}),
+        nse_index=FakeNseIndex({FRIDAY: ok_day(index_quote("Nifty 50", FRIDAY, Decimal("23346.40")))}),
     )
 
     report = svc.fetch_latest()
@@ -230,23 +204,6 @@ def test_backfill_takes_fund_history_from_mfapi_within_the_range(market):
     assert [(p.price_date.day, p.source) for p in stored] == [(17, "mfapi"), (18, "mfapi")]
 
 
-def test_backfill_takes_index_history_from_yahoo_for_the_range(market):
-    yahoo = FakeYahoo()
-
-    service(market, yahoo=yahoo).backfill(date(2026, 9, 1), date(2026, 9, 18))
-
-    assert yahoo.asked == [("^NSEI", date(2026, 9, 1), date(2026, 9, 18))]
-
-
-def test_requests_are_paced_but_the_first_is_not_delayed(market):
-    pauses = []
-
-    service(market, pause=lambda: pauses.append(1)).fetch_latest()
-
-    # 7 NSE days + 1 AMFI file + 1 Yahoo series = 9 requests, so 8 pauses.
-    assert len(pauses) == 8
-
-
 def test_backfill_refuses_a_range_that_ends_before_it_starts(market):
     with pytest.raises(ValueError, match="after"):
         service(market).backfill(date(2026, 9, 18), date(2026, 9, 17))
@@ -255,7 +212,7 @@ def test_backfill_refuses_a_range_that_ends_before_it_starts(market):
 def test_an_nse_crash_on_one_day_is_failed_and_later_days_still_fetch(market):
     """An unexpected exception from fetch_day (not a DayResult) must not
     stall the run: it becomes a FAILED day, and the rest of the window --
-    plus AMFI and Yahoo -- still run."""
+    plus AMFI and the index file -- still run."""
 
     class BoomingNse(FakeNse):
         def fetch_day(self, day):
@@ -292,7 +249,7 @@ def test_an_amfi_crash_is_reported_and_other_sources_still_store(market):
         market,
         nse=FakeNse({FRIDAY: ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")))}),
         amfi=BoomingAmfi(),
-        yahoo=FakeYahoo({"^NSEI": [Quote("^NSEI", FRIDAY, Decimal("23346.40"), "yahoo-index")]}),
+        nse_index=FakeNseIndex({FRIDAY: ok_day(index_quote("Nifty 50", FRIDAY, Decimal("23346.40")))}),
     )
 
     report = svc.fetch_latest()
@@ -300,3 +257,91 @@ def test_an_amfi_crash_is_reported_and_other_sources_still_store(market):
     assert report.failures == ["amfi: boom"]
     assert PriceRepository(market).latest_on_or_before("INFY", TODAY) is not None
     assert PriceRepository(market).latest_on_or_before("NIFTY50", TODAY) is not None
+
+
+def test_an_equity_symbol_never_routes_to_the_index_source():
+    svc = service(None)
+
+    assert svc.route(instrument("A", isin="INE040A01034", symbol="HDFCBANK", exchange="NSE")) == "nse"
+    assert svc.route(instrument("B", symbol="HDFCBANK.NS")) is None
+
+
+def test_route_order_is_nse_then_amfi_then_index():
+    svc = service(None)
+
+    assert svc.route(instrument(
+        "A", isin="INE040A01034", symbol="HDFCBANK", exchange="NSE", amfi_scheme_code="118955"
+    )) == "nse"
+    assert svc.route(instrument(
+        "B", amfi_scheme_code="118955", symbol="Nifty 50", exchange="INDEX"
+    )) == "amfi"
+
+
+def test_fetch_latest_asks_the_index_file_for_the_same_seven_days(market):
+    nse_index = FakeNseIndex()
+    service(market, nse_index=nse_index).fetch_latest()
+
+    assert nse_index.asked == [TODAY - timedelta(days=n) for n in range(6, -1, -1)]
+
+
+def test_an_index_day_is_logged_under_its_own_source(market):
+    nse_index = FakeNseIndex({FRIDAY: ok_day(index_quote("Nifty 50", FRIDAY, Decimal("23346.40")))})
+
+    service(market, nse_index=nse_index).fetch_latest()
+
+    log = FetchLogRepository(market)
+    assert log.outcome_for("nse-index", FRIDAY) is FetchOutcome.OK
+    assert PriceRepository(market).latest_on_or_before("NIFTY50", TODAY).source == "nse-index"
+
+
+def test_an_index_matches_its_symbol_ignoring_case(market):
+    market.get(Instrument, "NIFTY50").symbol = "NIFTY 50"
+    market.commit()
+    nse_index = FakeNseIndex({FRIDAY: ok_day(index_quote("Nifty 50", FRIDAY, Decimal("23346.40")))})
+
+    service(market, nse_index=nse_index).fetch_latest()
+
+    assert PriceRepository(market).latest_on_or_before("NIFTY50", TODAY).close == Decimal("23346.4000")
+
+
+def test_index_conflicts_are_reported_but_the_day_is_ok(market):
+    nse_index = FakeNseIndex({FRIDAY: DayResult(FetchOutcome.OK, {}, "conflicting closes for: nifty 50")})
+
+    report = service(market, nse_index=nse_index).fetch_latest()
+
+    assert FetchLogRepository(market).outcome_for("nse-index", FRIDAY) is FetchOutcome.OK
+    assert report.failures == ["nse-index 2026-09-18: conflicting closes for: nifty 50"]
+
+
+def test_backfill_skips_settled_index_days_independently_of_equity_days(market):
+    log = FetchLogRepository(market)
+    log.record("nse", date(2026, 9, 14), FetchOutcome.OK)
+    market.commit()
+    nse_index = FakeNseIndex()
+
+    service(market, nse_index=nse_index).backfill(date(2026, 9, 14), date(2026, 9, 15))
+
+    assert nse_index.asked == [date(2026, 9, 14), date(2026, 9, 15)]
+
+
+def test_requests_are_paced_but_the_first_is_not_delayed(market):
+    pauses = []
+
+    service(market, pause=lambda: pauses.append(1)).fetch_latest()
+
+    # 7 NSE days + 1 AMFI file + 7 index days = 15 requests, so 14 pauses.
+    assert len(pauses) == 14
+
+
+def test_the_report_carries_the_earliest_price_date_stored(market):
+    svc = service(
+        market,
+        nse=FakeNse({FRIDAY: ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")))}),
+        amfi=FakeAmfi({"118955": Quote("118955", date(2026, 9, 22), Decimal("2243.0140"), "amfi")}),
+    )
+
+    assert svc.fetch_latest().earliest_price_date == FRIDAY
+
+
+def test_a_run_that_stores_nothing_has_no_earliest_date(market):
+    assert service(market).fetch_latest().earliest_price_date is None

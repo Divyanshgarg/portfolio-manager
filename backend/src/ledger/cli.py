@@ -65,7 +65,7 @@ def _position_line(v: PositionValue) -> str:
 
 @prices_app.command("fetch")
 def prices_fetch() -> None:
-    """Latest prices: a week of NSE bhavcopies, AMFI's NAVs, and index closes."""
+    """Latest prices: a week of NSE bhavcopies and index files, and AMFI's NAVs."""
     with SessionLocal() as session, make_client() as client:
         report = build_price_service(session, client, today_in_india()).fetch_latest()
     _print_fetch_report(report)
@@ -92,7 +92,7 @@ def prices_backfill(
 def _print_fetch_report(report: FetchReport) -> None:
     typer.echo(f"prices written: {report.prices_written}")
     typer.echo(
-        f"nse days: ok={report.days_ok} no_trading={report.days_no_trading} "
+        f"daily files: ok={report.days_ok} no_trading={report.days_no_trading} "
         f"failed={report.days_failed} not_yet_published={report.days_pending} "
         f"already_fetched={report.days_skipped}"
     )
@@ -101,7 +101,8 @@ def _print_fetch_report(report: FetchReport) -> None:
     for instrument_id in report.unroutable:
         typer.echo(
             f"no price source: {instrument_id} "
-            "(set exchange=NSE with an ISIN, an AMFI scheme code, or exchange=INDEX with a symbol)"
+            "(set exchange=NSE with an ISIN, an AMFI scheme code, "
+            "or exchange=INDEX with the NSE index name as symbol, e.g. 'Nifty 50')"
         )
     for instrument_id in report.unmatched:
         typer.echo(f"no price found: {instrument_id} (check its ISIN or scheme code)")

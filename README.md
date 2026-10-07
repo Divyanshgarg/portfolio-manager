@@ -152,16 +152,16 @@ That is a trigger, not application code — nothing can route around it.
 |---|---|---|
 | NSE equity, ETF or SGB | NSE bhavcopy, as traded | `exchange = "NSE"` and an `isin` |
 | Mutual fund | AMFI (latest NAV), mfapi.in (history) | `amfi_scheme_code` |
-| Benchmark index | Yahoo Finance | `exchange = "INDEX"` and a `symbol`, such as `^NSEI` |
+| Benchmark index | NSE index file (`ind_close_all_DDMMYYYY.csv`) | `exchange = "INDEX"` and the NSE index name as `symbol`, such as `Nifty 50` |
 
 **Prices are stored as traded, never adjusted** for later splits or bonuses.
 The ledger already applies those to quantity, so an adjusted price would count
-each one twice and halve every earlier valuation. That is why Yahoo, whose
-equity prices are adjusted, is used only for indices.
+each one twice and halve every earlier valuation. That is why equities are
+priced only from NSE's bhavcopy, never from a source that adjusts them.
 
-**Backfill is slow, and safe to interrupt.** It downloads one bhavcopy per
-calendar day, pausing between requests, so five years takes around half an
-hour. The fetch log records each day as it completes; a re-run skips those and
+**Backfill is slow, and safe to interrupt.** It downloads one bhavcopy and one
+index file per calendar day, pausing between requests, so five years takes
+around an hour. The fetch log records each day as it completes; a re-run skips those and
 retries any that failed.
 
 Both commands end by naming any holding they could not price. *No price
@@ -243,7 +243,7 @@ backend/src/ledger/
   models/        SQLAlchemy ORM, all money columns NUMERIC
   repositories/  persistence only, and they never commit
   clock.py       the one place the application reads the clock
-  pricing/       price-source adapters: NSE, AMFI, mfapi, Yahoo (indices only)
+  pricing/       price-source adapters: NSE (equities and indices), AMFI, mfapi
   services/      booking, corrections, recompute, prices, valuation
   api/           FastAPI routers
 docs/superpowers/

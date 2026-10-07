@@ -22,8 +22,9 @@ class PriceSourceError(RuntimeError):
 class Quote:
     """One close or NAV, keyed the way its source keys it.
 
-    `key` is an ISIN for NSE, an AMFI scheme code for AMFI and mfapi, and a
-    Yahoo symbol for an index. The service maps the key to an instrument.
+    `key` is an ISIN for NSE equities, an AMFI scheme code for AMFI and mfapi,
+    and a normalised index name for NSE indices. The service maps the key to
+    an instrument.
     """
 
     key: str

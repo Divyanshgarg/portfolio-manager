@@ -20,7 +20,7 @@ from ledger.pricing.amfi import AmfiNavAdapter
 from ledger.pricing.base import Quote
 from ledger.pricing.mfapi import MfapiHistoryAdapter
 from ledger.pricing.nse import DayResult, NseBhavcopyAdapter
-from ledger.pricing.yahoo import YahooIndexAdapter
+from ledger.pricing.nse_indices import NseIndexAdapter, index_key
 from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.prices import FetchLogRepository, PriceRepository
 
@@ -42,13 +42,14 @@ class FetchReport:
     failures: list[str] = field(default_factory=list)
     unroutable: list[str] = field(default_factory=list)
     unmatched: list[str] = field(default_factory=list)
+    earliest_price_date: date | None = None
 
 
 @dataclass
 class _Routes:
     nse: list[Instrument] = field(default_factory=list)
     amfi: list[Instrument] = field(default_factory=list)
-    yahoo: list[Instrument] = field(default_factory=list)
+    index: list[Instrument] = field(default_factory=list)
     unroutable: list[Instrument] = field(default_factory=list)
 
 
@@ -62,14 +63,14 @@ class PriceService:
         session: Session,
         *,
         nse: NseBhavcopyAdapter,
+        nse_index: NseIndexAdapter,
         amfi: AmfiNavAdapter,
         mfapi: MfapiHistoryAdapter,
-        yahoo: YahooIndexAdapter,
         today: date,
         pause: Callable[[], None] = lambda: None,
     ) -> None:
         self.session = session
-        self.nse, self.amfi, self.mfapi, self.yahoo = nse, amfi, mfapi, yahoo
+        self.nse, self.nse_index, self.amfi, self.mfapi = nse, nse_index, amfi, mfapi
         self.today = today
         self.pause = pause
         self.prices = PriceRepository(session)
@@ -79,31 +80,38 @@ class PriceService:
         """Which source prices this instrument. See the Phase 2a spec §4.
 
         NSE is asked first, so a listed ETF that also carries a scheme code
-        is priced at its market close rather than its NAV.
+        is priced at its market close rather than its NAV. Then AMFI, then
+        NSE's index file.
         """
         if self.nse.supports(instrument):
             return "nse"
         if self.amfi.supports(instrument):
             return "amfi"
-        if self.yahoo.supports(instrument):
-            return "yahoo"
+        if self.nse_index.supports(instrument):
+            return "nse-index"
         return None
 
     def fetch_latest(self) -> FetchReport:
         routes, report = self._begin()
         start = self.today - timedelta(days=LATEST_WINDOW_DAYS - 1)
-        self._nse_days(routes.nse, _days(start, self.today), report, skip_settled=False)
+        window = _days(start, self.today)
+        self._daily_files(self.nse, {i.isin: i.id for i in routes.nse}, window, report,
+                          skip_settled=False)
         self._amfi_latest(routes.amfi, report)
-        self._index_history(routes.yahoo, start, self.today, report)
+        self._daily_files(self.nse_index, self._index_keys(routes.index), window, report,
+                          skip_settled=False)
         return self._end(report)
 
     def backfill(self, start: date, end: date, force: bool = False) -> FetchReport:
         if start > end:
             raise ValueError(f"backfill start {start} is after its end {end}")
         routes, report = self._begin()
-        self._nse_days(routes.nse, _days(start, end), report, skip_settled=not force)
+        days = _days(start, end)
+        self._daily_files(self.nse, {i.isin: i.id for i in routes.nse}, days, report,
+                          skip_settled=not force)
         self._fund_history(routes.amfi, start, end, report)
-        self._index_history(routes.yahoo, start, end, report)
+        self._daily_files(self.nse_index, self._index_keys(routes.index), days, report,
+                          skip_settled=not force)
         return self._end(report)
 
     # -- one run -------------------------------------------------------------
@@ -116,7 +124,7 @@ class PriceService:
         self._answered: set[str] = set()
         routes = _Routes()
         for instrument in InstrumentRepository(self.session).list_all():
-            target = {"nse": routes.nse, "amfi": routes.amfi, "yahoo": routes.yahoo}.get(
+            target = {"nse": routes.nse, "amfi": routes.amfi, "nse-index": routes.index}.get(
                 self.route(instrument), routes.unroutable
             )
             target.append(instrument)
@@ -136,23 +144,32 @@ class PriceService:
         self.prices.upsert(instrument_id, quote.price_date, quote.close, quote.source)
         self._written.add(instrument_id)
         report.prices_written += 1
+        if report.earliest_price_date is None or quote.price_date < report.earliest_price_date:
+            report.earliest_price_date = quote.price_date
+
+    @staticmethod
+    def _index_keys(instruments: list[Instrument]) -> dict[str, str]:
+        return {index_key(i.symbol): i.id for i in instruments}
 
     # -- sources -------------------------------------------------------------
 
-    def _nse_days(
-        self, instruments: list[Instrument], days: list[date], report: FetchReport,
+    def _daily_files(
+        self, adapter, by_key: dict[str, str], days: list[date], report: FetchReport,
         *, skip_settled: bool,
     ) -> None:
-        if not instruments:
+        """One file per day from `adapter`, each quote matched to an instrument by key.
+
+        Each day's prices and its fetch-log entry are committed together.
+        """
+        if not by_key:
             return
-        by_isin = {i.isin: i.id for i in instruments}
         for day in days:
-            if skip_settled and self.log.outcome_for(self.nse.source, day) in _SETTLED:
+            if skip_settled and self.log.outcome_for(adapter.source, day) in _SETTLED:
                 report.days_skipped += 1
                 continue
             self._pace()
             try:
-                result = self.nse.fetch_day(day)
+                result = adapter.fetch_day(day)
             except Exception as exc:
                 # An adapter bug or an escape from an unreadable response must
                 # not stall the run: FAILED is retried, and never skipped.
@@ -161,17 +178,19 @@ class PriceService:
                 report.days_pending += 1   # not published yet: deliberately unrecorded
                 continue
             if result.outcome is FetchOutcome.OK:
-                self._answered.update(by_isin.values())
-                for isin, instrument_id in by_isin.items():
-                    if (quote := result.quotes.get(isin)) is not None:
+                self._answered.update(by_key.values())
+                for key, instrument_id in by_key.items():
+                    if (quote := result.quotes.get(key)) is not None:
                         self._store(instrument_id, quote, report)
                 report.days_ok += 1
+                if result.detail:
+                    report.failures.append(f"{adapter.source} {day}: {result.detail}")
             elif result.outcome is FetchOutcome.NO_TRADING:
                 report.days_no_trading += 1
             else:
                 report.days_failed += 1
-                report.failures.append(f"nse {day}: {result.detail}")
-            self.log.record(self.nse.source, day, result.outcome, result.detail)
+                report.failures.append(f"{adapter.source} {day}: {result.detail}")
+            self.log.record(adapter.source, day, result.outcome, result.detail)
             self.session.commit()
 
     def _amfi_latest(self, instruments: list[Instrument], report: FetchReport) -> None:
@@ -205,21 +224,6 @@ class PriceService:
                     self._store(instrument.id, quote, report)
             self.session.commit()
 
-    def _index_history(
-        self, instruments: list[Instrument], start: date, end: date, report: FetchReport
-    ) -> None:
-        for instrument in instruments:
-            self._pace()
-            try:
-                quotes = self.yahoo.fetch_history(instrument.symbol, start, end)
-            except Exception as exc:
-                report.failures.append(f"yahoo {instrument.id}: {exc}")
-                continue
-            self._answered.add(instrument.id)
-            for quote in quotes:
-                self._store(instrument.id, quote, report)
-            self.session.commit()
-
 
 def build_price_service(session: Session, client: httpx.Client, today: date) -> PriceService:
     """The service wired to the real sources, pausing between requests."""
@@ -228,7 +232,7 @@ def build_price_service(session: Session, client: httpx.Client, today: date) -> 
         nse=NseBhavcopyAdapter(client, today=today),
         amfi=AmfiNavAdapter(client),
         mfapi=MfapiHistoryAdapter(client),
-        yahoo=YahooIndexAdapter(client),
+        nse_index=NseIndexAdapter(client, today=today),
         today=today,
         pause=lambda: time.sleep(PAUSE_SECONDS),
     )
