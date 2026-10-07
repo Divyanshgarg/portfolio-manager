@@ -18,3 +18,6 @@ class AccountRepository:
     def list_active(self) -> list[Account]:
         stmt = select(Account).where(Account.is_active.is_(True)).order_by(Account.name)
         return list(self.session.scalars(stmt))
+
+    def list_all(self) -> list[Account]:
+        return list(self.session.scalars(select(Account).order_by(Account.name, Account.id)))

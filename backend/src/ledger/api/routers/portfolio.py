@@ -1,0 +1,32 @@
+from datetime import date
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from ledger.api.deps import get_session, get_today
+from ledger.api.schemas import HoldingOut, PortfolioSummaryOut
+from ledger.services.portfolio import PortfolioService
+
+router = APIRouter(tags=["portfolio"])
+
+
+@router.get("/portfolio/summary", response_model=PortfolioSummaryOut)
+def portfolio_summary(
+    as_of: date | None = None,
+    session: Session = Depends(get_session),
+    today: date = Depends(get_today),
+):
+    """Net worth, cost, gain and allocation on `as_of`, by default today in India."""
+    summary = PortfolioService(session).summary(as_of or today)
+    return PortfolioSummaryOut.model_validate(summary, from_attributes=True)
+
+
+@router.get("/holdings", response_model=list[HoldingOut])
+def holdings(
+    as_of: date | None = None,
+    session: Session = Depends(get_session),
+    today: date = Depends(get_today),
+):
+    """Every open position with its instrument, account, gain % and weight."""
+    rows = PortfolioService(session).holdings(as_of or today)
+    return [HoldingOut.model_validate(h, from_attributes=True) for h in rows]

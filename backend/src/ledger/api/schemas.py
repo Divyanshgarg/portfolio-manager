@@ -167,3 +167,51 @@ class PriceOut(BaseModel):
     @field_serializer("close")
     def _decimal_as_string(self, v: Decimal) -> str:
         return str(v)
+
+
+class ClassWeightOut(BaseModel):
+    asset_class: str
+    market_value: Decimal
+    weight_pct: Decimal | None
+
+    @field_serializer("market_value")
+    def _decimal_as_string(self, v: Decimal) -> str:
+        return str(v)
+
+    @field_serializer("weight_pct")
+    def _optional_decimal_as_string(self, v: Decimal | None) -> str | None:
+        return None if v is None else str(v)
+
+
+class PortfolioSummaryOut(BaseModel):
+    as_of: date
+    market_value: Decimal
+    cost_basis: Decimal
+    unrealized_gain: Decimal
+    unrealized_gain_pct: Decimal | None
+    latest_price_date: date | None
+    positions: int
+    unpriced: int
+    stale: int
+    adjusted: int
+    by_asset_class: list[ClassWeightOut]
+
+    @field_serializer("market_value", "cost_basis", "unrealized_gain")
+    def _decimal_as_string(self, v: Decimal) -> str:
+        return str(v)
+
+    @field_serializer("unrealized_gain_pct")
+    def _optional_decimal_as_string(self, v: Decimal | None) -> str | None:
+        return None if v is None else str(v)
+
+
+class HoldingOut(PositionValueOut):
+    instrument_name: str
+    asset_class: str
+    account_name: str
+    unrealized_gain_pct: Decimal | None
+    weight_pct: Decimal | None
+
+    @field_serializer("unrealized_gain_pct", "weight_pct")
+    def _optional_pct_as_string(self, v: Decimal | None) -> str | None:
+        return None if v is None else str(v)

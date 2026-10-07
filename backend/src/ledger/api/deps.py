@@ -22,6 +22,11 @@ def get_session() -> Iterator[Session]:
         yield session
 
 
+def get_today() -> date:
+    """Today in India. A dependency, so tests can pin the date."""
+    return today_in_india()
+
+
 def date_window(start: date | None, end: date | None) -> tuple[date, date]:
     """Resolve an optional from/to pair: `to` defaults to today in India,
     `from` to a year before `to`. Today is settled here, at the edge."""
