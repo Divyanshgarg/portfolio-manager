@@ -79,8 +79,9 @@ the same ledger events the replay consumes, so a reversed corporate action is
 excluded exactly as the replay excludes it. The factor arithmetic lives in the
 domain, next to `apply_split` and `apply_bonus`, and is tested on plain values.
 
-`daily_valuations` gains a non-null boolean `price_adjusted` (default
-false) by migration, and `rebuild_daily` writes it.
+`daily_valuations` gains two non-null booleans, `stale` and `price_adjusted`
+(both default false), by migration, and `rebuild_daily` writes them. Storing
+`stale` keeps the 5-day rule in the domain rather than repeating it in SQL.
 
 ### Known answers
 
@@ -210,8 +211,11 @@ earliest affected date to today in India:
 - for a transaction, its `trade_date` (for a reversal, the original's);
 - for a fetch, the earliest `price_date` stored.
 
-The rebuild runs inside the same database transaction as the write, so a
-failed rebuild rolls back the write too. The ledger is small, so this is
+For a transaction, the rebuild runs inside the same database transaction as
+the write, so a failed rebuild rolls back the write too. A price fetch commits
+each day as it goes (Phase 2a §5, for resumability), so its rebuild runs after
+the fetch and commits on its own; if it fails, the prices stay stored and
+`ledger valuations rebuild` repairs the series. The ledger is small, so this is
 synchronous. A rebuild range starting before the ledger's first trade date
 starts at that date instead.
 
