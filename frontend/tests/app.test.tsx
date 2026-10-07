@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import App from "../src/App";
+import { renderRoute } from "./render";
 
-it("renders", () => {
-  render(<App />);
-  expect(screen.getByRole("heading", { name: "Ledger" })).toBeInTheDocument();
+it("opens on the dashboard", async () => {
+  renderRoute("/");
+  expect(await screen.findByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
 });

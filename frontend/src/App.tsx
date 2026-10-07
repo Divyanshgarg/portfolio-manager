@@ -1,3 +1,8 @@
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { routes } from "./router";
+
+const router = createBrowserRouter(routes);
+
 export default function App() {
-  return <h1 className="p-6 text-2xl font-semibold">Ledger</h1>;
+  return <RouterProvider router={router} />;
 }

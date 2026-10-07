@@ -11,6 +11,22 @@ class ResizeObserverStub {
 }
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
 
+// React Router builds `new Request(url, { signal })` with jsdom's AbortSignal, which
+// Node's (undici) Request rejects as a foreign class. Navigations in tests are never
+// aborted, so the signal is dropped.
+const NodeRequest = globalThis.Request;
+globalThis.Request = class extends NodeRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    if (init?.signal) {
+      const rest = { ...init };
+      delete rest.signal;
+      super(input, rest);
+    } else {
+      super(input, init);
+    }
+  }
+};
+
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();

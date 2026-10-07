@@ -1,0 +1,32 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { renderRoute } from "../render";
+
+describe("the app shell", () => {
+  it("has a desktop and a phone navigation with the same four links", () => {
+    renderRoute("/");
+
+    for (const name of ["Primary", "Primary (mobile)"]) {
+      const nav = screen.getByRole("navigation", { name });
+      expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(
+        ["Dashboard", "Holdings", "Transactions", "Setup"]);
+    }
+  });
+
+  it("navigates between screens", async () => {
+    renderRoute("/");
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+
+    await userEvent.click(within(nav).getByRole("link", { name: "Holdings" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Holdings" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Holdings" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows a not-found page for an unknown path", async () => {
+    renderRoute("/nowhere");
+
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  });
+});
