@@ -1,4 +1,4 @@
 import { setupServer } from "msw/node";
+import { defaultHandlers } from "./handlers";
 
-// Default handlers are added in Task 12 (tests/msw/handlers.ts).
-export const server = setupServer();
+export const server = setupServer(...defaultHandlers);
