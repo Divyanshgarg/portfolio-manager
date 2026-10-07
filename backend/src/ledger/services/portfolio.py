@@ -6,11 +6,14 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from ledger.domain.money import ZERO, money
+from ledger.domain.enums import TxnType
+from ledger.domain.money import ZERO, money, price, quantity
 from ledger.domain.portfolio import ClassWeight, allocation, pct, priced_cost
+from ledger.domain.replay import replay
 from ledger.domain.valuation import PositionValue, summarize
 from ledger.repositories.accounts import AccountRepository
 from ledger.repositories.instruments import InstrumentRepository
+from ledger.services.recompute import RecomputeService
 from ledger.services.valuation import ValuationService
 
 
@@ -46,6 +49,18 @@ class Holding:
     account_name: str
     unrealized_gain_pct: Decimal | None
     weight_pct: Decimal | None
+
+
+@dataclass(frozen=True, slots=True)
+class OpenLot:
+    lot_id: str
+    account_id: str
+    instrument_id: str
+    acquired_on: date
+    remaining_quantity: Decimal
+    remaining_cost: Decimal
+    cost_per_unit: Decimal
+    is_bonus: bool
 
 
 class PortfolioService:
@@ -99,3 +114,30 @@ class PortfolioService:
             h.instrument_name,
             h.account_id,
         ))
+
+    def open_lots(
+        self, instrument_id: str | None = None, account_id: str | None = None
+    ) -> list[OpenLot]:
+        """Every lot with units left, from a fresh replay of the ledger.
+
+        Replayed rather than read from tax_lots, which only `ledger recompute`
+        refreshes, so a transaction booked a moment ago is already here.
+        """
+        events = RecomputeService(self.session).ledger_events(instrument_id)
+        bonus_ids = {e.txn_id for e in events if e.txn_type is TxnType.BONUS}
+        lots = [
+            OpenLot(
+                lot_id=lot.lot_id,
+                account_id=lot.account_id,
+                instrument_id=lot.instrument_id,
+                acquired_on=lot.acquired_on,
+                remaining_quantity=quantity(lot.remaining_quantity),
+                remaining_cost=money(lot.remaining_cost),
+                cost_per_unit=price(lot.remaining_cost / lot.remaining_quantity),
+                is_bonus=lot.lot_id in bonus_ids,
+            )
+            for lot in replay(events).lots
+            if lot.remaining_quantity > ZERO
+            and (account_id is None or lot.account_id == account_id)
+        ]
+        return sorted(lots, key=lambda lot: (lot.acquired_on, lot.lot_id))

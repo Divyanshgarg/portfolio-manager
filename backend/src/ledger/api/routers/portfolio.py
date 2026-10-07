@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from ledger.api.deps import get_session, get_today
-from ledger.api.schemas import HoldingOut, PortfolioSummaryOut
+from ledger.api.schemas import HoldingOut, LotOut, PortfolioSummaryOut
 from ledger.services.portfolio import PortfolioService
 
 router = APIRouter(tags=["portfolio"])
@@ -30,3 +30,14 @@ def holdings(
     """Every open position with its instrument, account, gain % and weight."""
     rows = PortfolioService(session).holdings(as_of or today)
     return [HoldingOut.model_validate(h, from_attributes=True) for h in rows]
+
+
+@router.get("/lots", response_model=list[LotOut])
+def open_lots(
+    instrument_id: str | None = None,
+    account_id: str | None = None,
+    session: Session = Depends(get_session),
+):
+    """Open tax lots, oldest first, optionally for one instrument and/or account."""
+    lots = PortfolioService(session).open_lots(instrument_id, account_id)
+    return [LotOut.model_validate(lot, from_attributes=True) for lot in lots]

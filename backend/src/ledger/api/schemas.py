@@ -215,3 +215,18 @@ class HoldingOut(PositionValueOut):
     @field_serializer("unrealized_gain_pct", "weight_pct")
     def _optional_pct_as_string(self, v: Decimal | None) -> str | None:
         return None if v is None else str(v)
+
+
+class LotOut(BaseModel):
+    lot_id: str
+    account_id: str
+    instrument_id: str
+    acquired_on: date
+    remaining_quantity: Decimal
+    remaining_cost: Decimal
+    cost_per_unit: Decimal
+    is_bonus: bool
+
+    @field_serializer("remaining_quantity", "remaining_cost", "cost_per_unit")
+    def _decimal_as_string(self, v: Decimal) -> str:
+        return str(v)
