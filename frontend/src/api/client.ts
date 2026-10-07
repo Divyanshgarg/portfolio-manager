@@ -8,7 +8,11 @@ export type Lot = Schemas["LotOut"];
 export type ValuationPoint = Schemas["ValuationPointOut"];
 export type Price = Schemas["PriceOut"];
 export type Transaction = Schemas["TransactionOut"];
-export type TransactionCreate = Schemas["TransactionCreate"];
+/** The generated request type admits a JSON number for money; the backend 422s on one. */
+export type TransactionCreate = Omit<
+  Schemas["TransactionCreate"],
+  "quantity" | "price" | "fees" | "taxes" | "amount"
+> & { quantity: string; price: string; fees?: string; taxes?: string; amount?: string | null };
 export type Account = Schemas["AccountOut"];
 export type AccountCreate = Schemas["AccountCreate"];
 export type Instrument = Schemas["InstrumentOut"];

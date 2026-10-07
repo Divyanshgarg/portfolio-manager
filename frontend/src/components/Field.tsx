@@ -14,8 +14,9 @@ export function TextField({ label, error, ...input }:
   return (
     <div className="block">
       <label htmlFor={id} className="text-sm font-medium">{label}</label>
-      <input id={id} aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined} className={CONTROL} {...input} />
+      <input {...input} id={id} aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className={`${CONTROL} ${input.className ?? ""}`} />
       <FieldError id={`${id}-error`} error={error} />
     </div>
   );
@@ -28,8 +29,9 @@ export function SelectField({ label, error, options, ...select }: {
   return (
     <div className="block">
       <label htmlFor={id} className="text-sm font-medium">{label}</label>
-      <select id={id} aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined} className={CONTROL} {...select}>
+      <select {...select} id={id} aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className={`${CONTROL} ${select.className ?? ""}`}>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
       <FieldError id={`${id}-error`} error={error} />

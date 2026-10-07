@@ -51,6 +51,7 @@ describe("formatQty", () => {
     ["0.0000", "0"],
     ["100000", "1,00,000"],
     ["-10.2500", "-10.25"],
+    ["-0.0000", "0"],
   ])("%s → %s", (input, expected) => {
     expect(formatQty(input)).toBe(expected);
   });

@@ -24,6 +24,14 @@ describe("the app shell", () => {
     expect(within(nav).getByRole("link", { name: "Holdings" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("marks only the current screen, so Dashboard is not active at /holdings", () => {
+    renderRoute("/holdings");
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+
+    expect(within(nav).getByRole("link", { name: "Holdings" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
+  });
+
   it("shows a not-found page for an unknown path", async () => {
     renderRoute("/nowhere");
 

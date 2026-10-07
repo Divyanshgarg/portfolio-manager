@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
-import { api, ApiError, detailOf } from "../../src/api/client";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { api, ApiError, detailOf, type TransactionCreate } from "../../src/api/client";
 import * as f from "../msw/fixtures";
 import { API } from "../msw/handlers";
 import { server } from "../msw/server";
@@ -24,16 +24,38 @@ describe("api", () => {
     expect(seen).toBe("?account_id=ZERODHA&from=2026-01-01");
   });
 
+  it("omits absent query parameters instead of sending them as \"undefined\"", async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get(`${API}/portfolio/summary`, ({ request }) => {
+        seen.push(new URL(request.url).search);
+        return HttpResponse.json(f.summary);
+      }),
+      http.get(`${API}/valuations`, ({ request }) => {
+        seen.push(new URL(request.url).search);
+        return HttpResponse.json([]);
+      }),
+    );
+
+    await api.summary();
+    await api.valuations("2026-01-01");
+
+    expect(seen).toEqual(["", "?from=2026-01-01"]);
+  });
+
   it("posts JSON bodies", async () => {
     let body: unknown;
+    let contentType: string | null = null;
     server.use(http.post(`${API}/transactions/:id/reverse`, async ({ request, params }) => {
       body = { id: params.id, ...(await request.json() as object) };
+      contentType = request.headers.get("content-type");
       return HttpResponse.json(f.transactions[0], { status: 201 });
     }));
 
     await api.reverseTransaction("t-buy", "typo");
 
     expect(body).toEqual({ id: "t-buy", reason: "typo" });
+    expect(contentType).toBe("application/json");
   });
 
   it("raises ApiError with FastAPI's string detail", async () => {
@@ -65,6 +87,16 @@ describe("api", () => {
       new HttpResponse("Internal Server Error", { status: 500 })));
 
     await expect(api.holdings()).rejects.toMatchObject({ status: 500, detail: "HTTP 500" });
+  });
+});
+
+describe("TransactionCreate", () => {
+  it("types money as strings, never a JSON number", () => {
+    expectTypeOf<TransactionCreate["quantity"]>().toEqualTypeOf<string>();
+    expectTypeOf<TransactionCreate["price"]>().toEqualTypeOf<string>();
+    expectTypeOf<TransactionCreate["fees"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<TransactionCreate["taxes"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<TransactionCreate["amount"]>().toEqualTypeOf<string | null | undefined>();
   });
 });
 

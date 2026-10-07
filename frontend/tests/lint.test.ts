@@ -19,6 +19,13 @@ describe("the money rule", () => {
     expect(await ruleIds(code, "src/pages/Example.ts")).toContain(rule);
   });
 
+  it.each([
+    ["a .tsx component", "src/components/Example.tsx"],
+    ["src/lib/money.ts, which is not exempt", "src/lib/money.ts"],
+  ])("rejects Number() in %s", async (_name, filePath) => {
+    expect(await ruleIds("export const x = Number('1.5');", filePath)).toContain("no-restricted-syntax");
+  });
+
   it("allows conversion in src/lib/chart.ts", async () => {
     expect(await ruleIds("export const x = Number('1.5');", "src/lib/chart.ts")).toEqual([]);
   });
