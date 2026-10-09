@@ -8,8 +8,8 @@ at any time. A correction is never an edit; it is a reversing entry, and both
 rows stay in the ledger forever.
 
 Phase 2a adds market prices. Every equity, ETF and mutual fund can be valued
-on any date, from free public sources. There are no returns and no tax engine
-yet; those are Phases 3 and 4.
+on any date, from free public sources. Phase 2c adds a web app over all of it.
+There are no returns and no tax engine yet; those are Phases 3 and 4.
 
 ---
 
@@ -27,23 +27,27 @@ Already installed on this machine:
 
 ```bash
 cd ~/Developer/playground/portfolio-manager
-colima start                      # only if `docker ps` fails
-docker compose up -d --wait       # Postgres on :5432
-.venv/bin/alembic upgrade head    # create schema + append-only trigger
-.venv/bin/python scripts/seed_demo.py
-.venv/bin/ledger prices fetch     # needs internet; the last week of prices
-.venv/bin/uvicorn ledger.api.app:app --port 8000 --reload
+make dev                          # Colima if needed, Postgres, migrations, API, web UI
 ```
 
-Then open **<http://127.0.0.1:8000/docs>**.
+`make dev` runs `scripts/dev.sh`: it starts Colima if `docker ps` fails, brings
+up Postgres on :5432, applies the migrations, then runs the API on
+127.0.0.1:8000 (with `--reload`) and the Vite dev server on 127.0.0.1:5173. Leave
+it running while you poke at the code. Open **<http://127.0.0.1:5173>** for the
+app and **<http://127.0.0.1:8000/docs>** for the API.
 
-`--reload` restarts the server when you edit a file, so leave it running while
-you poke at the code.
+In a second terminal, load the demo and its prices:
+
+```bash
+.venv/bin/python scripts/seed_demo.py
+.venv/bin/ledger prices fetch     # needs internet; the last week of prices
+.venv/bin/ledger valuations rebuild
+```
 
 ### Stop
 
 ```bash
-# Ctrl-C the uvicorn process, then:
+# Ctrl-C the `make dev` terminal (that stops the web UI and the API), then:
 docker compose down        # add -v to delete the database volume too
 ```
 
@@ -60,8 +64,8 @@ Four things worth trying, because each demonstrates a decision rather than a
 feature:
 
 **1. Money crosses the wire as a string.**
-`GET /transactions` and look at `gross_amount`. It is `"157575.00"`, quoted —
-not `157575.0`. A JSON number is parsed as a float by nearly every client,
+`GET /transactions` and look at `gross_amount`. It is `"162172.50"`, quoted —
+not `162172.5`. A JSON number is parsed as a float by nearly every client,
 which would defeat the exactness the whole stack is built on. Requests are
 held to the same rule: post `"quantity": 240.5` (unquoted) and you get a 422.
 An integer like `240` is fine — integers carry no fractional imprecision.
@@ -93,6 +97,23 @@ with `null`s for its value — never `0`, which would read as worthless.
 `GET /valuations?from=&to=` is the daily series (run `ledger valuations
 rebuild` first), `GET /prices/{id}` is one instrument's price history, and
 `GET /instruments` lists every instrument.
+
+The web app is built on a few more endpoints:
+
+- `GET /portfolio/summary?as_of=` — net worth, cost, gain and the allocation by
+  asset class.
+- `GET /holdings?as_of=` — every open position with its instrument, account,
+  gain % and weight.
+- `GET /lots?instrument_id=&account_id=` — open tax lots, oldest first.
+- `POST /prices/fetch` — what `ledger prices fetch` does, then refreshes the
+  daily series. A source that fails is reported in the body, with a 200.
+- `GET /transactions` takes `account_id`, `instrument_id`, `txn_type`, `from`
+  and `to`, lists newest first, and carries `reversed_by` on a row that has
+  been reversed.
+
+A write that cannot stand — selling more than is held, or reversing a buy that
+a later sell depends on — is refused with a 422. The daily series is rebuilt
+after every write.
 
 ### The CLI
 
@@ -159,6 +180,12 @@ The ledger already applies those to quantity, so an adjusted price would count
 each one twice and halve every earlier valuation. That is why equities are
 priced only from NSE's bhavcopy, never from a source that adjusts them.
 
+**The ex-date rule.** A valuation sometimes has to use a price from before a
+split or bonus's ex-date, because no later price exists yet. Quantity has
+already been scaled by then, so that price is scaled too, for the valuation
+only, and flagged `ADJUSTED` (`adjusted` in the API, an "adjusted" badge in the
+web app). The stored price is never changed.
+
 **Backfill is slow, and safe to interrupt.** It downloads one bhavcopy and one
 index file per calendar day, pausing between requests, so five years takes
 around an hour. The fetch log records each day as it completes; a re-run skips those and
@@ -183,7 +210,7 @@ Re-running `seed_demo.py` erases fetched prices with everything else.
 
 ## The demo data
 
-`scripts/seed_demo.py` loads one Zerodha account and two holdings, chosen so
+`scripts/seed_demo.py` loads one Zerodha account and three holdings, chosen so
 each entry shows something a plain holdings table could not do. Every trade
 is dated on a real trading day at HDFC Bank's or Infosys's real NSE close,
 and both bonuses are the real ones each stock paid, at the real ex-date — so
@@ -207,7 +234,7 @@ each holding at cost, with a dash for its value:
 ZERODHA    HDFCBANK       qty=      240.0000 cost=     198000.00 price=           - on=         - value=             - gain=           -
 ZERODHA    HDFCFLEXI      qty=       59.8562 cost=     100000.08 price=           - on=         - value=             - gain=           -
 ZERODHA    INFY           qty=      300.0000 cost=     162172.50 price=           - on=         - value=             - gain=           -
-total      value=          0.00 cost=     460172.58 gain=        0.00 unpriced=3 stale=0
+total      value=          0.00 cost=     460172.58 gain=        0.00 unpriced=3 stale=0 adjusted=0
 ```
 
 HDFC Bank: 420 bought and 300 sold leaves 120, then the 1:1 bonus doubles
@@ -218,17 +245,60 @@ you paid. Run `ledger prices fetch` and the dashes fill in.
 
 ---
 
+## The web app
+
+Open <http://127.0.0.1:5173> after `make dev`. It is bound to 127.0.0.1 and has
+no login: that arrives in Phase 5, so do not expose it. Money is a decimal
+string from the API to the screen and is never converted to a floating-point
+number in the browser; the one exception is the chart code, which converts to
+plot and nothing else.
+
+**Dashboard** — net worth, amount invested and unrealized gain, how fresh the
+prices are, a portfolio-value chart over a choosable range, and the allocation
+by asset class. *Refresh prices* fetches the latest prices and rebuilds the
+series.
+
+**Holdings** — every open position grouped by asset class, sortable, with
+quantity, cost, value, gain, gain % and weight. Expand a row to see its open
+tax lots. A price that is stale, missing or adjusted is badged rather than
+hidden.
+
+**Instrument** — one instrument: its price chart with your trades marked on
+it, the position per account, its open lots and its transactions.
+
+**Transactions** — the whole ledger, newest first, filterable by account,
+instrument, type and date. Add a transaction here, or reverse one; a reversed
+row stays in the list, linked to its reversal.
+
+**Accounts & instruments** — create accounts and instruments, including the
+fields each price source needs (the ISIN, the AMFI scheme code, the index
+name).
+
+---
+
 ## Running the tests
 
 ```bash
-.venv/bin/pytest backend/tests -v
+make test           # backend pytest, then frontend lint, typecheck and unit tests
+make test-backend   # just the backend (.venv/bin/pytest)
+make test-frontend  # just the frontend lint, typecheck and unit tests
+make e2e            # Playwright against ledger_e2e
+make openapi        # regenerate the API snapshot and the frontend types
 ```
 
-The suite runs against its own `ledger_test` database, created on first run,
+The backend suite runs against its own `ledger_test` database, created on first run,
 and never touches `ledger`. That matters: the fixtures `TRUNCATE` every table
 before each test. A guard refuses to run against any database whose name does
 not end in `_test`, so a misconfiguration stops the suite rather than erasing
 your data. Point it elsewhere with `TEST_DATABASE_URL`.
+
+`make e2e` drives the real web app in a browser. It resets and reseeds
+`ledger_e2e` on every run, starts its own API on :8001 and Vite on :5174, and
+never touches `ledger`.
+
+Run `make openapi` after any API change. The frontend's request types are
+generated from the committed OpenAPI snapshot, and a backend test fails until
+the snapshot is regenerated.
 
 ---
 
@@ -250,8 +320,10 @@ docs/superpowers/
   specs/         the design this was built from
   plans/         the implementation plans
   design/        screen mockups
+frontend/        the web app: React, TypeScript, Vite
 scripts/
   seed_demo.py   the demo portfolio above
+  dev.sh         what `make dev` runs
 ```
 
 The `domain/` layer imports nothing but the standard library. That is what
