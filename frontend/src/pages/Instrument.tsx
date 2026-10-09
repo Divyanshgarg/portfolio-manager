@@ -1,27 +1,20 @@
 import { useParams } from "react-router";
-import type { Instrument as InstrumentT, Transaction } from "../api/client";
+import type { Instrument as InstrumentT } from "../api/client";
 import { useHoldings, useInstrument, usePrices, useTransactions } from "../api/queries";
 import { Badge } from "../components/Badge";
 import { Card } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorState, Skeleton } from "../components/States";
 import { formatDate, rangeStart, todayInIndia } from "../lib/dates";
-import { assetClassLabel, corporateActionText, txnTypeLabel } from "../lib/labels";
+import { assetClassLabel, txnTypeLabel } from "../lib/labels";
 import { DASH, formatINR, formatPct, formatQty, signOf } from "../lib/money";
+import { txnDetails } from "../lib/txn";
 import { LotsTable } from "./holdings/LotsTable";
 import { PriceBadges } from "./holdings/PriceBadges";
 import { PriceChart } from "./instrument/PriceChart";
 
 const gainClass = (v: string | null) =>
   ({ 1: "text-emerald-700 dark:text-emerald-400", 0: "", [-1]: "text-rose-700 dark:text-rose-400" })[signOf(v)];
-
-function details(t: Transaction): string {
-  const action = corporateActionText(t.txn_type, t.ratio_from, t.ratio_to);
-  if (action !== null) return action;
-  if (t.txn_type === "DIVIDEND" || t.txn_type === "INTEREST") return formatINR(t.gross_amount);
-  if (signOf(t.quantity) === 0) return DASH;
-  return `${formatQty(t.quantity)} @ ${formatINR(t.price)}`;
-}
 
 function Identifiers({ instrument }: { instrument: InstrumentT }) {
   const parts = [
@@ -117,7 +110,7 @@ export default function Instrument() {
                       {t.reversed_by && <Badge tone="muted">reversed</Badge>}
                       {t.reverses_txn_id && <Badge tone="muted">reversal</Badge>}
                     </td>
-                    <td className="tabular-nums">{details(t)}</td>
+                    <td className="tabular-nums">{txnDetails(t)}</td>
                     <td className="text-right tabular-nums">{formatINR(t.net_amount)}</td>
                   </tr>
                 ))}

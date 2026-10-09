@@ -1,0 +1,129 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import * as f from "../msw/fixtures";
+import { API } from "../msw/handlers";
+import { server } from "../msw/server";
+import { renderRoute } from "../render";
+
+function capturePosts(path: string) {
+  const bodies: unknown[] = [];
+  server.use(http.post(`${API}${path}`, async ({ request }) => {
+    bodies.push(await request.json());
+    return HttpResponse.json(f.transactions[2], { status: 201 });
+  }));
+  return bodies;
+}
+
+describe("Transactions", () => {
+  it("lists the ledger with names, not ids", async () => {
+    renderRoute("/transactions");
+
+    const ledger = await screen.findByRole("table", { name: "Ledger" });
+    const bonus = within(ledger).getByRole("row", { name: /Bonus/ });
+    expect(bonus).toHaveTextContent("HDFC Bank");
+    expect(bonus).toHaveTextContent("Zerodha");
+    expect(bonus).toHaveTextContent("1 new per 1 held");
+  });
+
+  it("filters through the API", async () => {
+    const seen: string[] = [];
+    server.use(http.get(`${API}/transactions`, ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return HttpResponse.json(f.transactions);
+    }));
+    renderRoute("/transactions");
+    await screen.findByRole("table", { name: "Ledger" });
+
+    await userEvent.selectOptions(screen.getByLabelText("Filter by type"), "SELL");
+
+    await waitFor(() => expect(seen.at(-1)).toBe("?txn_type=SELL"));
+  });
+
+  it("books a buy with money sent as strings", async () => {
+    const bodies = capturePosts("/transactions");
+    renderRoute("/transactions");
+
+    await userEvent.click(await screen.findByRole("button", { name: "New transaction" }));
+    const dialog = screen.getByRole("dialog", { name: "New transaction" });
+    await userEvent.selectOptions(within(dialog).getByLabelText("Account"), "ZERODHA");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Instrument"), "INFY");
+    await userEvent.type(within(dialog).getByLabelText("Trade date"), "2026-10-01");
+    await userEvent.type(within(dialog).getByLabelText("Quantity"), "10");
+    await userEvent.type(within(dialog).getByLabelText("Price"), "1500.50");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(bodies).toEqual([{
+      account_id: "ZERODHA", instrument_id: "INFY", txn_type: "BUY", trade_date: "2026-10-01",
+      notes: null, quantity: "10", price: "1500.50", fees: "0", taxes: "0",
+    }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows only the fields the chosen type uses", async () => {
+    renderRoute("/transactions");
+    await userEvent.click(await screen.findByRole("button", { name: "New transaction" }));
+    const dialog = screen.getByRole("dialog", { name: "New transaction" });
+
+    await userEvent.selectOptions(within(dialog).getByLabelText("Type"), "DIVIDEND");
+
+    expect(within(dialog).getByLabelText("Amount")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Quantity")).not.toBeInTheDocument();
+  });
+
+  it("shows validation errors without posting", async () => {
+    const bodies = capturePosts("/transactions");
+    renderRoute("/transactions");
+    await userEvent.click(await screen.findByRole("button", { name: "New transaction" }));
+    const dialog = screen.getByRole("dialog", { name: "New transaction" });
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(within(dialog).getByLabelText("Account")).toHaveAccessibleDescription("Required");
+    expect(bodies).toEqual([]);
+  });
+
+  it("shows the server's rejection inline and keeps the dialog open", async () => {
+    server.use(http.post(`${API}/transactions`, () =>
+      HttpResponse.json({ detail: "unknown instrument_id 'INFY'" }, { status: 400 })));
+    renderRoute("/transactions");
+    await userEvent.click(await screen.findByRole("button", { name: "New transaction" }));
+    const dialog = screen.getByRole("dialog", { name: "New transaction" });
+    await userEvent.selectOptions(within(dialog).getByLabelText("Account"), "ZERODHA");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Instrument"), "INFY");
+    await userEvent.type(within(dialog).getByLabelText("Trade date"), "2026-10-01");
+    await userEvent.type(within(dialog).getByLabelText("Quantity"), "1");
+    await userEvent.type(within(dialog).getByLabelText("Price"), "1");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("unknown instrument_id 'INFY'");
+  });
+
+  it("reverses with a reason", async () => {
+    const bodies = capturePosts("/transactions/:id/reverse");
+    renderRoute("/transactions");
+    const ledger = await screen.findByRole("table", { name: "Ledger" });
+
+    await userEvent.click(within(within(ledger).getByRole("row", { name: /Sell/ })).getByRole("button", { name: "Reverse" }));
+    const dialog = screen.getByRole("dialog", { name: "Reverse transaction" });
+    await userEvent.type(within(dialog).getByLabelText("Reason"), "wrong quantity");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Confirm reversal" }));
+
+    await waitFor(() => expect(bodies).toEqual([{ reason: "wrong quantity" }]));
+  });
+
+  it("offers no Reverse on a reversed transaction or a reversing entry", async () => {
+    server.use(http.get(`${API}/transactions`, () => HttpResponse.json([
+      { ...f.transactions[2], id: "orig", reversed_by: "mirror" },
+      { ...f.transactions[2], id: "mirror", reverses_txn_id: "orig", txn_type: "BUY" },
+    ])));
+    renderRoute("/transactions");
+
+    const ledger = await screen.findByRole("table", { name: "Ledger" });
+    expect(within(ledger).queryByRole("button", { name: "Reverse" })).not.toBeInTheDocument();
+    expect(within(ledger).getByText("reversed")).toBeInTheDocument();
+    expect(within(ledger).getByText("reversal")).toBeInTheDocument();
+  });
+});
