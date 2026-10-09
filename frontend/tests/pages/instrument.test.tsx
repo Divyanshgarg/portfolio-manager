@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { delay, http, HttpResponse } from "msw";
+import { describe, expect, it, vi } from "vitest";
 import { rangeStart, todayInIndia } from "../../src/lib/dates";
 import * as f from "../msw/fixtures";
 import { API } from "../msw/handlers";
@@ -50,5 +50,98 @@ describe("Instrument detail", () => {
     renderRoute("/instruments/NOPE");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("instrument not found");
+  });
+
+  it("shows the last close, with its date, for an instrument that is not held", async () => {
+    server.use(http.get(`${API}/holdings`, () => HttpResponse.json([])));
+    renderRoute("/instruments/HDFCBANK");
+
+    const asOf = await screen.findByText(/as of 06 Oct 2026/);
+    expect(asOf).toHaveTextContent("₹737.25");
+    expect(screen.getByText("Not currently held.")).toBeInTheDocument();
+  });
+
+  it("shows a dash when there is no price anywhere", async () => {
+    server.use(
+      http.get(`${API}/holdings`, () => HttpResponse.json([])),
+      http.get(`${API}/prices/:id`, () => HttpResponse.json([])),
+    );
+    renderRoute("/instruments/HDFCBANK");
+
+    expect(await screen.findByText("No prices in this range")).toBeInTheDocument();
+    expect(screen.queryByText(/as of/)).not.toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+  });
+
+  it("shows cash events as an amount, not as a quantity at a price", async () => {
+    const dividend = { ...f.transactions[1], id: "t-div", txn_type: "DIVIDEND", trade_date: "2026-06-01",
+      quantity: "0.0000", price: "0.0000", gross_amount: "5000.00", net_amount: "4500.00" };
+    server.use(http.get(`${API}/transactions`, () => HttpResponse.json([dividend, ...f.transactions])));
+    renderRoute("/instruments/HDFCBANK");
+
+    const txns = await screen.findByRole("table", { name: "Transactions" });
+    const row = within(txns).getByRole("row", { name: /Dividend/ });
+    expect(row).toHaveTextContent("₹5,000.00");
+    expect(row).not.toHaveTextContent("0 @");
+  });
+
+  it("marks reversed trades and their reversals", async () => {
+    const reversed = { ...f.transactions[2], reversed_by: "t-mirror" };
+    const mirror = { ...f.transactions[2], id: "t-mirror", txn_type: "SELL", reverses_txn_id: "t-buy",
+      trade_date: "2023-08-09" };
+    server.use(http.get(`${API}/transactions`, () => HttpResponse.json([mirror, reversed])));
+    renderRoute("/instruments/HDFCBANK");
+
+    const txns = await screen.findByRole("table", { name: "Transactions" });
+    expect(within(txns).getByRole("row", { name: /Buy/ })).toHaveTextContent("reversed");
+    expect(within(txns).getByRole("row", { name: /Sell/ })).toHaveTextContent("reversal");
+  });
+
+  it("shows a placeholder, not a dash, while the latest close is still loading", async () => {
+    server.use(
+      http.get(`${API}/holdings`, async () => { await delay(150); return HttpResponse.json([]); }),
+      http.get(`${API}/prices/:id`, async () => { await delay(150); return HttpResponse.json(f.prices); }),
+    );
+    renderRoute("/instruments/HDFCBANK");
+
+    await screen.findByRole("heading", { level: 1, name: "HDFC Bank" });
+    expect(screen.queryByText("—")).not.toBeInTheDocument();
+    expect(await screen.findByText(/as of 06 Oct 2026/)).toBeInTheDocument();
+  });
+
+  it("shows a dash in details for a non-cash row with no quantity", async () => {
+    const fee = { ...f.transactions[1], id: "t-fee", txn_type: "FEE", quantity: "0.0000", price: "0.0000",
+      gross_amount: "0.00", net_amount: "-12.00" };
+    server.use(http.get(`${API}/transactions`, () => HttpResponse.json([fee])));
+    renderRoute("/instruments/HDFCBANK");
+
+    const row = within(await screen.findByRole("table", { name: "Transactions" })).getByRole("row", { name: /Fee/ });
+    expect(row).toHaveTextContent("—");
+    expect(row).not.toHaveTextContent("0 @");
+  });
+
+  it("draws two identical same-day trades without a duplicate-key warning", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const buy = { ...f.transactions[2], trade_date: "2026-10-06", quantity: "10.0000", price: "730.0000" };
+    server.use(http.get(`${API}/transactions`, () =>
+      HttpResponse.json([{ ...buy, id: "t-a" }, { ...buy, id: "t-b" }])));
+    renderRoute("/instruments/HDFCBANK");
+
+    await screen.findByRole("table", { name: "Transactions" });
+    await screen.findByText(/as of 06 Oct 2026/);
+    await waitFor(() => expect(document.querySelectorAll(".recharts-reference-dot")).toHaveLength(2));
+    expect(spy.mock.calls.filter((c) => String(c[0]).includes("same key"))).toEqual([]);
+    spy.mockRestore();
+  });
+
+  it("draws no marker for a trade older than the first price shown", async () => {
+    const early = { ...f.transactions[2], trade_date: "2026-10-01" };
+    server.use(http.get(`${API}/transactions`, () => HttpResponse.json([early])));
+    renderRoute("/instruments/HDFCBANK");
+
+    await screen.findByRole("table", { name: "Transactions" });
+    await screen.findByText(/as of 06 Oct 2026/);
+    await waitFor(() => expect(document.querySelectorAll(".recharts-line").length).toBeGreaterThan(0));
+    expect(document.querySelectorAll(".recharts-reference-dot")).toHaveLength(0);
   });
 });

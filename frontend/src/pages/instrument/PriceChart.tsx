@@ -5,14 +5,15 @@ import { usePrices } from "../../api/queries";
 import { Card } from "../../components/Card";
 import { RangeButtons } from "../../components/RangeButtons";
 import { EmptyState, ErrorState, Skeleton } from "../../components/States";
-import { compactINR, toPriceSeries, tradeMarkers } from "../../lib/chart";
+import { compactINR, placeMarkers, toPriceSeries, tradeMarkers } from "../../lib/chart";
 import { formatDate, type Range, rangeStart, todayInIndia } from "../../lib/dates";
 
 export function PriceChart({ instrumentId, transactions }: { instrumentId: string; transactions: Transaction[] }) {
   const [range, setRange] = useState<Range>("1Y");
   const from = rangeStart(range, todayInIndia());
   const prices = usePrices(instrumentId, from);
-  const markers = tradeMarkers(transactions, from);
+  const series = toPriceSeries(prices.data ?? []);
+  const markers = placeMarkers(tradeMarkers(transactions, from), series);
 
   return (
     <Card title="Price history">
@@ -28,14 +29,14 @@ export function PriceChart({ instrumentId, transactions }: { instrumentId: strin
       {prices.data && prices.data.length > 0 && (
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={toPriceSeries(prices.data)}>
+            <ComposedChart data={series}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-slate-200 dark:stroke-slate-800" />
               <XAxis dataKey="date" tickFormatter={(d: string) => formatDate(d).slice(3)} minTickGap={40} />
               <YAxis tickFormatter={compactINR} width={72} domain={["auto", "auto"]} />
               <Tooltip labelFormatter={(d) => formatDate(String(d))} />
               <Line type="monotone" dataKey="close" name="Close" stroke="#0369a1" dot={false} />
               {markers.map((m) => (
-                <ReferenceDot key={`${m.kind}-${m.date}-${m.quantity}`} x={m.date} y={m.price} r={5}
+                <ReferenceDot key={m.id} x={m.date} y={m.price} r={5}
                   fill={m.kind === "BUY" ? "#059669" : "#e11d48"} stroke="white" ifOverflow="extendDomain" />
               ))}
             </ComposedChart>

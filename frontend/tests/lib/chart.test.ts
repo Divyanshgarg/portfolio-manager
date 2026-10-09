@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactINR, toSlices, toValueSeries, tradeMarkers } from "../../src/lib/chart";
+import { compactINR, placeMarkers, toSlices, toValueSeries, tradeMarkers } from "../../src/lib/chart";
 import * as f from "../msw/fixtures";
 
 describe("chart transforms", () => {
@@ -37,8 +37,8 @@ describe("chart transforms", () => {
     ];
 
     expect(tradeMarkers(txns, "2021-01-01")).toEqual([
-      { date: "2023-08-08", price: 1649.9, kind: "BUY", quantity: "180.0000" },
-      { date: "2025-08-01", price: 2012.2, kind: "SELL", quantity: "300.0000" },
+      { id: "t-buy", date: "2023-08-08", price: 1649.9, kind: "BUY", quantity: "180.0000" },
+      { id: "t-sell", date: "2025-08-01", price: 2012.2, kind: "SELL", quantity: "300.0000" },
     ]);
   });
 
@@ -47,6 +47,29 @@ describe("chart transforms", () => {
 
     expect(tradeMarkers(txns, "2023-08-08").map((m) => m.date)).toEqual(["2023-08-08"]);
     expect(tradeMarkers(txns, "2023-08-09")).toEqual([]);
+  });
+
+  describe("placeMarkers", () => {
+    const series = [
+      { date: "2026-10-05", close: 730.1, closeText: "730.1000" },
+      { date: "2026-10-07", close: 737.25, closeText: "737.2500" },
+    ];
+    const marker = (date: string) => ({ id: `m-${date}`, date, price: 1, kind: "BUY" as const, quantity: "1" });
+
+    it("snaps a trade on a day without a price to the previous price date", () => {
+      expect(placeMarkers([marker("2026-10-06")], series).map((m) => m.date)).toEqual(["2026-10-05"]);
+      expect(placeMarkers([marker("2026-12-01")], series).map((m) => m.date)).toEqual(["2026-10-07"]);
+    });
+
+    it("drops a trade older than the first price", () => {
+      expect(placeMarkers([marker("2026-10-04")], series)).toEqual([]);
+      expect(placeMarkers([marker("2026-10-04")], [])).toEqual([]);
+    });
+
+    it("leaves a trade on a price date where it is", () => {
+      const m = marker("2026-10-07");
+      expect(placeMarkers([m], series)).toEqual([m]);
+    });
   });
 
   it("labels allocation slices", () => {

@@ -1,11 +1,11 @@
 import { useParams } from "react-router";
 import type { Instrument as InstrumentT, Transaction } from "../api/client";
-import { useHoldings, useInstrument, useTransactions } from "../api/queries";
+import { useHoldings, useInstrument, usePrices, useTransactions } from "../api/queries";
 import { Badge } from "../components/Badge";
 import { Card } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorState, Skeleton } from "../components/States";
-import { formatDate } from "../lib/dates";
+import { formatDate, rangeStart, todayInIndia } from "../lib/dates";
 import { assetClassLabel, corporateActionText, txnTypeLabel } from "../lib/labels";
 import { DASH, formatINR, formatPct, formatQty, signOf } from "../lib/money";
 import { LotsTable } from "./holdings/LotsTable";
@@ -15,9 +15,13 @@ import { PriceChart } from "./instrument/PriceChart";
 const gainClass = (v: string | null) =>
   ({ 1: "text-emerald-700 dark:text-emerald-400", 0: "", [-1]: "text-rose-700 dark:text-rose-400" })[signOf(v)];
 
-const details = (t: Transaction) =>
-  corporateActionText(t.txn_type, t.ratio_from, t.ratio_to)
-  ?? `${formatQty(t.quantity)} @ ${formatINR(t.price)}`;
+function details(t: Transaction): string {
+  const action = corporateActionText(t.txn_type, t.ratio_from, t.ratio_to);
+  if (action !== null) return action;
+  if (t.txn_type === "DIVIDEND" || t.txn_type === "INTEREST") return formatINR(t.gross_amount);
+  if (signOf(t.quantity) === 0) return DASH;
+  return `${formatQty(t.quantity)} @ ${formatINR(t.price)}`;
+}
 
 function Identifiers({ instrument }: { instrument: InstrumentT }) {
   const parts = [
@@ -35,22 +39,31 @@ export default function Instrument() {
   const instrument = useInstrument(id);
   const holdings = useHoldings();
   const txns = useTransactions({ instrument_id: id });
+  // Same query key as the chart's default 1Y range, so this costs no extra request.
+  const prices = usePrices(id, rangeStart("1Y", todayInIndia()));
 
   if (instrument.isPending) return <Skeleton className="h-40" />;
   if (instrument.isError) return <ErrorState error={instrument.error} onRetry={() => instrument.refetch()} />;
 
   const held = (holdings.data ?? []).filter((h) => h.instrument_id === id);
-  const priced = held.find((h) => h.price != null);
+  const pricedHolding = held.find((h) => h.price != null);
+  const lastClose = prices.data?.at(-1);
+  const latest = pricedHolding
+    ? { close: pricedHolding.price, date: pricedHolding.price_date }
+    : lastClose ? { close: lastClose.close, date: lastClose.price_date } : null;
+  const latestPending = latest === null && (holdings.isPending || prices.isPending);
 
   return (
     <>
       <PageHeader title={instrument.data.name} />
-      <p className="-mt-2 mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
+      <div className="-mt-2 mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
         <Identifiers instrument={instrument.data} />
-        {priced
-          ? <span className="tabular-nums"><span className="font-medium text-slate-900 dark:text-slate-100">{formatINR(priced.price)}</span> as of {formatDate(priced.price_date)}</span>
-          : <span className="tabular-nums">{DASH}</span>}
-      </p>
+        {latest
+          ? <span className="tabular-nums"><span className="font-medium text-slate-900 dark:text-slate-100">{formatINR(latest.close)}</span> as of {formatDate(latest.date)}</span>
+          : latestPending
+            ? <Skeleton className="h-4 w-32" />
+            : <span className="tabular-nums">{DASH}</span>}
+      </div>
 
       <div className="space-y-4">
         <PriceChart instrumentId={id} transactions={txns.data ?? []} />

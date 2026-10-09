@@ -11,7 +11,7 @@ export interface ValueDatum {
   date: string; value: number | null; cost: number; unpriced: number; valueText: string; costText: string;
 }
 export interface PriceDatum { date: string; close: number; closeText: string }
-export interface TradeMarker { date: string; price: number; kind: "BUY" | "SELL"; quantity: string }
+export interface TradeMarker { id: string; date: string; price: number; kind: "BUY" | "SELL"; quantity: string }
 export interface Slice { key: string; name: string; value: number }
 
 export const SLICE_COLORS: readonly string[] =
@@ -36,12 +36,31 @@ export function tradeMarkers(txns: Transaction[], from: string): TradeMarker[] {
     .filter((t) => (t.txn_type === "BUY" || t.txn_type === "SELL")
       && t.reverses_txn_id == null && t.reversed_by == null && t.trade_date >= from)
     .map((t) => ({
+      id: t.id,
       date: t.trade_date,
       price: Number(t.price),
       kind: t.txn_type as "BUY" | "SELL",
       quantity: t.quantity,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * The price axis is categorical, so a marker only lands where its date is a
+ * price date. Snap each to the latest price on or before the trade (series
+ * ascending) and drop trades older than the first price.
+ */
+export function placeMarkers(markers: TradeMarker[], series: PriceDatum[]): TradeMarker[] {
+  const placed: TradeMarker[] = [];
+  for (const m of markers) {
+    let date: string | null = null;
+    for (const d of series) {
+      if (d.date <= m.date) date = d.date;
+      else break;
+    }
+    if (date !== null) placed.push({ ...m, date });
+  }
+  return placed;
 }
 
 export const toSlices = (classes: ClassWeight[]): Slice[] =>
