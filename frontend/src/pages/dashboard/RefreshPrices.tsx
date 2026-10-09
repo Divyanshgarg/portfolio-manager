@@ -15,7 +15,7 @@ export function RefreshPrices() {
         <div role="status" className={`max-w-md rounded-lg p-2 text-sm ${outcome.tone === "ok"
           ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
           : "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"}`}>
-          <p>{outcome.text}</p>
+          <p>{outcome.tone === "warning" && "Warning: "}{outcome.text}</p>
           {outcome.problems.length > 0 && (
             <ul className="mt-1 list-disc pl-5">{outcome.problems.map((p) => <li key={p}>{p}</li>)}</ul>
           )}

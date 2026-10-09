@@ -1,10 +1,10 @@
 import { Link } from "react-router";
 import { useSummary } from "../api/queries";
 import { Badge } from "../components/Badge";
-import { Stat } from "../components/Card";
+import { Card, Stat } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
-import { formatINR, formatPct, signOf } from "../lib/money";
+import { DASH, formatINR, formatPct, signOf } from "../lib/money";
 import { AllocationDonut } from "./dashboard/AllocationDonut";
 import { freshnessParts } from "./dashboard/freshness";
 import { RefreshPrices } from "./dashboard/RefreshPrices";
@@ -26,6 +26,8 @@ export default function Dashboard() {
 
   const s = summary.data;
   const fresh = freshnessParts(s);
+  // The API reports "0.00" for value and gain when nothing is priced; that is not a figure to show.
+  const unpriced = s.positions > 0 && s.unpriced === s.positions;
   return (
     <>
       <PageHeader title="Dashboard" actions={<RefreshPrices />} />
@@ -40,15 +42,21 @@ export default function Dashboard() {
       ) : (
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Stat label="Net worth" value={formatINR(s.market_value)} testId="net-worth" />
+            <Stat label="Net worth" value={unpriced ? DASH : formatINR(s.market_value)} testId="net-worth" />
             <Stat label="Invested" value={formatINR(s.cost_basis)} testId="invested" />
             <Stat label="Unrealized gain" testId="unrealized-gain"
-              value={formatINR(s.unrealized_gain, { signed: true })}
-              tone={TONE[signOf(s.unrealized_gain)]}
-              sub={formatPct(s.unrealized_gain_pct, { signed: true })} />
+              value={unpriced ? DASH : formatINR(s.unrealized_gain, { signed: true })}
+              tone={unpriced ? "neutral" : TONE[signOf(s.unrealized_gain)]}
+              sub={unpriced ? undefined : formatPct(s.unrealized_gain_pct, { signed: true })} />
           </div>
           <ValueChart today={s.as_of} />
-          <AllocationDonut classes={s.by_asset_class} />
+          {unpriced ? (
+            <Card title="Allocation">
+              <EmptyState title="No prices yet">Refresh prices to value your holdings.</EmptyState>
+            </Card>
+          ) : (
+            <AllocationDonut classes={s.by_asset_class} />
+          )}
         </div>
       )}
     </>

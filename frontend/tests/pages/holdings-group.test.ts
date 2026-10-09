@@ -35,6 +35,16 @@ describe("sortRows", () => {
       .toEqual(["HDFCBANK", "HDFCFLEXI", "INFY", "GOLDBEES"]);
   });
 
+  it("compares numeric columns as numbers even when the text order differs", () => {
+    const [a, b] = f.holdings;
+    const small = { ...a, instrument_id: "SMALL", market_value: "9000.00", quantity: "240.0000" };
+    const big = { ...b, instrument_id: "BIG", market_value: "10000.00", quantity: "1000.0000" };
+
+    expect(sortRows([big, small], "market_value", "asc").map((r) => r.instrument_id)).toEqual(["SMALL", "BIG"]);
+    expect(sortRows([big, small], "market_value", "desc").map((r) => r.instrument_id)).toEqual(["BIG", "SMALL"]);
+    expect(sortRows([big, small], "quantity", "asc").map((r) => r.instrument_id)).toEqual(["SMALL", "BIG"]);
+  });
+
   it("keeps missing values last in both directions", () => {
     expect(sortRows(rows, "market_value", "desc").map((r) => r.instrument_id))
       .toEqual(["INFY", "HDFCBANK", "HDFCFLEXI", "GOLDBEES"]);

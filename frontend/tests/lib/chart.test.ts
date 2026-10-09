@@ -42,6 +42,13 @@ describe("chart transforms", () => {
     ]);
   });
 
+  it("includes a trade dated exactly on the window start", () => {
+    const txns = [{ ...f.transactions[2], id: "edge", trade_date: "2023-08-08" }];
+
+    expect(tradeMarkers(txns, "2023-08-08").map((m) => m.date)).toEqual(["2023-08-08"]);
+    expect(tradeMarkers(txns, "2023-08-09")).toEqual([]);
+  });
+
   it("labels allocation slices", () => {
     expect(toSlices(f.summary.by_asset_class)).toEqual([
       { key: "EQUITY", name: "Equity", value: 483090 },
@@ -52,6 +59,7 @@ describe("chart transforms", () => {
   it.each([
     [617791.59, "₹6.18L"],
     [12500000, "₹1.25Cr"],
+    [10000000, "₹1.00Cr"],
     [1500, "₹1.5K"],
     [999, "₹999"],
     [-250000, "-₹2.50L"],
