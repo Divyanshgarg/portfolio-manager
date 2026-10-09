@@ -66,7 +66,8 @@ export default function Instrument() {
           {holdings.isError && <ErrorState error={holdings.error} onRetry={() => holdings.refetch()} />}
           {holdings.data && held.length === 0 && <p className="text-sm text-slate-500">Not currently held.</p>}
           {held.length > 0 && (
-            <table aria-label="Position" className="w-full text-sm">
+            <>
+            <table aria-label="Position" className="hidden w-full text-sm md:table">
               <thead className="text-left text-slate-500">
                 <tr><th className="py-1">Account</th><th className="text-right">Quantity</th>
                   <th className="text-right">Cost</th><th className="text-right">Value</th>
@@ -87,6 +88,23 @@ export default function Instrument() {
                 ))}
               </tbody>
             </table>
+            <ul aria-label="Position (phone)" className="divide-y divide-slate-100 text-sm md:hidden dark:divide-slate-800">
+              {held.map((h) => (
+                <li key={h.account_id} className="py-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">{h.account_name} <PriceBadges holding={h} /></span>
+                    <span className="tabular-nums">{formatINR(h.market_value)}</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-2 text-slate-500 dark:text-slate-400">
+                    <span className="tabular-nums">{formatQty(h.quantity)}</span>
+                    <span className={`tabular-nums ${gainClass(h.unrealized_gain)}`}>
+                      {formatINR(h.unrealized_gain, { signed: true })} ({formatPct(h.unrealized_gain_pct, { signed: true })})
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            </>
           )}
         </Card>
 
@@ -97,7 +115,8 @@ export default function Instrument() {
           {txns.isError && <ErrorState error={txns.error} onRetry={() => txns.refetch()} />}
           {txns.data && txns.data.length === 0 && <p className="text-sm text-slate-500">No transactions.</p>}
           {txns.data && txns.data.length > 0 && (
-            <table aria-label="Transactions" className="w-full text-sm">
+            <>
+            <table aria-label="Transactions" className="hidden w-full text-sm md:table">
               <thead className="text-left text-slate-500">
                 <tr><th className="py-1">Date</th><th>Type</th><th>Details</th><th className="text-right">Net amount</th></tr>
               </thead>
@@ -116,6 +135,25 @@ export default function Instrument() {
                 ))}
               </tbody>
             </table>
+            <ul aria-label="Transactions (phone)" className="divide-y divide-slate-100 text-sm md:hidden dark:divide-slate-800">
+              {txns.data.map((t) => (
+                <li key={t.id} className="py-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">
+                      {txnTypeLabel(t.txn_type)}{" "}
+                      {t.reversed_by && <Badge tone="muted">reversed</Badge>}
+                      {t.reverses_txn_id && <Badge tone="muted">reversal</Badge>}
+                    </span>
+                    <span className="tabular-nums">{formatINR(t.net_amount)}</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-2 text-slate-500 dark:text-slate-400">
+                    <span>{formatDate(t.trade_date)}</span>
+                    <span className="tabular-nums">{txnDetails(t)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            </>
           )}
         </Card>
       </div>

@@ -40,7 +40,23 @@ describe("buildPayload", () => {
   });
 });
 
+describe("buildPayload ratios", () => {
+  it("keeps the ratio direction: from stays from, to stays to", () => {
+    expect(buildPayload({ ...base, txn_type: "SPLIT", ratio_from: "1", ratio_to: "5" })).toMatchObject({
+      txn_type: "SPLIT", ratio_from: 1, ratio_to: 5,
+    });
+  });
+});
+
 describe("validate", () => {
+  it("requires an amount for a dividend", () => {
+    expect(validate({ ...base, txn_type: "DIVIDEND", amount: "" })).toEqual({ amount: "Required" });
+  });
+
+  it("rejects a zero quantity written with decimals", () => {
+    expect(validate({ ...base, quantity: "0.00", price: "10" })).toEqual({ quantity: "Must be more than zero" });
+  });
+
   it("requires the common fields", () => {
     expect(validate({ ...EMPTY_FORM, quantity: "1", price: "1" })).toEqual({
       account_id: "Required", instrument_id: "Required", trade_date: "Required",

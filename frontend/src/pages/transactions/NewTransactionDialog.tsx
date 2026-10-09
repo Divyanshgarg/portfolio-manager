@@ -37,7 +37,7 @@ function NewTransactionForm({ onClose }: { onClose: () => void }) {
         options={[CHOOSE, ...(accounts.data ?? []).map((a) => ({ value: a.id, label: a.name }))]}
         onChange={(e) => set("account_id", e.target.value)} />
       <SelectField label="Instrument" value={values.instrument_id} error={errors.instrument_id}
-        options={[CHOOSE, ...(instruments.data ?? []).map((i) => ({ value: i.id, label: i.name }))]}
+        options={[CHOOSE, ...(instruments.data ?? []).filter((i) => i.exchange !== "INDEX").map((i) => ({ value: i.id, label: i.name }))]}
         onChange={(e) => set("instrument_id", e.target.value)} />
       <TextField label="Trade date" type="date" value={values.trade_date} error={errors.trade_date}
         onChange={(e) => set("trade_date", e.target.value)} />
@@ -48,7 +48,7 @@ function NewTransactionForm({ onClose }: { onClose: () => void }) {
       ))}
       <TextField label="Notes" value={values.notes} onChange={(e) => set("notes", e.target.value)} />
       {create.isError && (
-        <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{errorMessage(create.error)}</p>
+        <p role="alert" className="whitespace-pre-line text-sm text-rose-700 dark:text-rose-400">{errorMessage(create.error)}</p>
       )}
       <div className="flex justify-end gap-2 pt-1">
         <button type="button" onClick={onClose}

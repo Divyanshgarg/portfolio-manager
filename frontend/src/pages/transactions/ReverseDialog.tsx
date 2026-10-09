@@ -27,7 +27,7 @@ function ReverseForm({ txn, instrumentName, onClose }:
       </p>
       <TextField label="Reason" value={reason} error={error} onChange={(e) => setReason(e.target.value)} />
       {reverse.isError && (
-        <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{errorMessage(reverse.error)}</p>
+        <p role="alert" className="whitespace-pre-line text-sm text-rose-700 dark:text-rose-400">{errorMessage(reverse.error)}</p>
       )}
       <div className="flex justify-end gap-2 pt-1">
         <button type="button" onClick={onClose}

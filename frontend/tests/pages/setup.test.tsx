@@ -18,6 +18,16 @@ describe("Accounts & instruments", () => {
     expect(within(instruments).getByRole("link", { name: "Infosys" })).toHaveAttribute("href", "/instruments/INFY");
   });
 
+  it("stacks accounts and instruments on a phone", async () => {
+    renderRoute("/setup");
+
+    const accounts = await screen.findByRole("list", { name: "Accounts (phone)" });
+    expect(within(accounts).getAllByRole("listitem")[1]).toHaveTextContent("Kuvera · DEMAT · Active");
+    const instruments = await screen.findByRole("list", { name: "Instruments (phone)" });
+    expect(within(instruments).getByRole("link", { name: "Infosys" })).toHaveAttribute("href", "/instruments/INFY");
+    expect(within(instruments).getAllByRole("listitem")[1]).toHaveTextContent("INE009A01021");
+  });
+
   it("adds an account", async () => {
     const bodies: unknown[] = [];
     server.use(http.post(`${API}/accounts`, async ({ request }) => {
@@ -32,11 +42,31 @@ describe("Accounts & instruments", () => {
     await userEvent.type(within(dialog).getByLabelText("Name"), "Groww");
     await userEvent.type(within(dialog).getByLabelText("Institution"), "Groww");
     await userEvent.selectOptions(within(dialog).getByLabelText("Type"), "DEMAT");
+    await userEvent.type(within(dialog).getByLabelText("Opened on"), "2026-04-01");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(bodies).toEqual([
-      { id: "GROWW", name: "Groww", institution: "Groww", account_type: "DEMAT" },
+      { id: "GROWW", name: "Groww", institution: "Groww", account_type: "DEMAT", opened_on: "2026-04-01" },
     ]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("requires an institution for an account", async () => {
+    const bodies: unknown[] = [];
+    server.use(http.post(`${API}/accounts`, async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(f.accounts[0], { status: 201 });
+    }));
+    renderRoute("/setup");
+    await userEvent.click(await screen.findByRole("button", { name: "Add account" }));
+    const dialog = screen.getByRole("dialog", { name: "Add account" });
+    await userEvent.type(within(dialog).getByLabelText("ID"), "GROWW");
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Groww");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(within(dialog).getByLabelText("Institution")).toHaveAccessibleDescription("Required");
+    expect(bodies).toEqual([]);
   });
 
   it("adds an index instrument with empty fields sent as null", async () => {
@@ -60,6 +90,7 @@ describe("Accounts & instruments", () => {
       id: "NIFTY50", name: "Nifty 50", asset_class: "EQUITY", valuation_method: "MARKET_PRICE",
       isin: null, symbol: "Nifty 50", exchange: "INDEX", amfi_scheme_code: null,
     }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("shows a duplicate rejection inline", async () => {

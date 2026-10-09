@@ -73,7 +73,7 @@ function AddInstrumentForm({ onClose }: { onClose: () => void }) {
       <TextField label="AMFI scheme code" value={values.amfi_scheme_code}
         onChange={(e) => set("amfi_scheme_code", e.target.value)} />
       {create.isError && (
-        <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{errorMessage(create.error)}</p>
+        <p role="alert" className="whitespace-pre-line text-sm text-rose-700 dark:text-rose-400">{errorMessage(create.error)}</p>
       )}
       <div className="flex justify-end gap-2 pt-1">
         <button type="button" onClick={onClose}

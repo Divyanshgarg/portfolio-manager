@@ -53,7 +53,7 @@ function AddAccountForm({ onClose }: { onClose: () => void }) {
       <TextField label="Opened on" type="date" value={values.opened_on}
         onChange={(e) => set("opened_on", e.target.value)} />
       {create.isError && (
-        <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{errorMessage(create.error)}</p>
+        <p role="alert" className="whitespace-pre-line text-sm text-rose-700 dark:text-rose-400">{errorMessage(create.error)}</p>
       )}
       <div className="flex justify-end gap-2 pt-1">
         <button type="button" onClick={onClose}

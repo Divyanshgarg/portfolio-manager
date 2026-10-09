@@ -126,4 +126,100 @@ describe("Transactions", () => {
     expect(within(ledger).getByText("reversed")).toBeInTheDocument();
     expect(within(ledger).getByText("reversal")).toBeInTheDocument();
   });
+  it("sends every filter under its own name", async () => {
+    const seen: string[] = [];
+    server.use(http.get(`${API}/transactions`, ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return HttpResponse.json(f.transactions);
+    }));
+    renderRoute("/transactions");
+    await screen.findByRole("table", { name: "Ledger" });
+
+    await userEvent.selectOptions(screen.getByLabelText("Filter by account"), "ZERODHA");
+    await userEvent.selectOptions(screen.getByLabelText("Filter by instrument"), "INFY");
+    await userEvent.type(screen.getByLabelText("From"), "2026-01-01");
+    await userEvent.type(screen.getByLabelText("To"), "2026-06-30");
+
+    await waitFor(() => {
+      const last = new URLSearchParams(seen.at(-1));
+      expect(Object.fromEntries(last)).toEqual({
+        account_id: "ZERODHA", instrument_id: "INFY", from: "2026-01-01", to: "2026-06-30",
+      });
+    });
+  });
+
+  it("does not offer an index to book against, but still filters by it", async () => {
+    const nifty = { id: "NIFTY50", exchange: "INDEX", symbol: "Nifty 50", name: "Nifty 50", isin: null,
+      amfi_scheme_code: null, asset_class: "EQUITY", valuation_method: "MARKET_PRICE" } as const;
+    server.use(http.get(`${API}/instruments`, () => HttpResponse.json([...f.instruments, nifty])));
+    renderRoute("/transactions");
+    await userEvent.click(await screen.findByRole("button", { name: "New transaction" }));
+    const dialog = screen.getByRole("dialog", { name: "New transaction" });
+
+    await within(dialog).findByRole("option", { name: "Infosys" });
+    expect(within(dialog).queryByRole("option", { name: "Nifty 50" })).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText("Filter by instrument")).getByRole("option", { name: "Nifty 50" }))
+      .toHaveValue("NIFTY50");
+  });
+
+  it("shows every line of a multi-line rejection", async () => {
+    server.use(http.post(`${API}/transactions`, () => HttpResponse.json({ detail: [
+      { loc: ["body", "quantity"], msg: "must be greater than 0" },
+      { loc: ["body", "price"], msg: "field required" },
+    ] }, { status: 422 })));
+    renderRoute("/transactions");
+    await userEvent.click(await screen.findByRole("button", { name: "New transaction" }));
+    const dialog = screen.getByRole("dialog", { name: "New transaction" });
+    await userEvent.selectOptions(within(dialog).getByLabelText("Account"), "ZERODHA");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Instrument"), "INFY");
+    await userEvent.type(within(dialog).getByLabelText("Trade date"), "2026-10-01");
+    await userEvent.type(within(dialog).getByLabelText("Quantity"), "1");
+    await userEvent.type(within(dialog).getByLabelText("Price"), "1");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("quantity: must be greater than 0");
+    expect(alert).toHaveTextContent("price: field required");
+    expect(alert.textContent).toContain("\n");
+    // jsdom applies no stylesheet, so the line break only renders if the class is there.
+    expect(alert).toHaveClass("whitespace-pre-line");
+  });
+
+  it("requires a reason to reverse, and posts nothing without one", async () => {
+    const bodies = capturePosts("/transactions/:id/reverse");
+    renderRoute("/transactions");
+    const ledger = await screen.findByRole("table", { name: "Ledger" });
+    await userEvent.click(within(within(ledger).getByRole("row", { name: /Sell/ })).getByRole("button", { name: "Reverse" }));
+    const dialog = screen.getByRole("dialog", { name: "Reverse transaction" });
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Confirm reversal" }));
+
+    expect(within(dialog).getByLabelText("Reason")).toHaveAccessibleDescription("Required");
+    expect(bodies).toEqual([]);
+  });
+
+  it("closes the reverse dialog once the reversal is booked", async () => {
+    capturePosts("/transactions/:id/reverse");
+    renderRoute("/transactions");
+    const ledger = await screen.findByRole("table", { name: "Ledger" });
+    await userEvent.click(within(within(ledger).getByRole("row", { name: /Sell/ })).getByRole("button", { name: "Reverse" }));
+    const dialog = screen.getByRole("dialog", { name: "Reverse transaction" });
+    await userEvent.type(within(dialog).getByLabelText("Reason"), "wrong quantity");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Confirm reversal" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows an interest row's gross amount even though its quantity is zero", async () => {
+    const interest = { ...f.transactions[1], id: "t-int", txn_type: "INTEREST", quantity: "0", price: "0",
+      gross_amount: "1250.00", net_amount: "1125.00" };
+    server.use(http.get(`${API}/transactions`, () => HttpResponse.json([interest])));
+    renderRoute("/transactions");
+
+    const row = within(await screen.findByRole("table", { name: "Ledger" })).getByRole("row", { name: /Interest/ });
+    expect(row).toHaveTextContent("₹1,250.00");
+    expect(row).not.toHaveTextContent("—");
+  });
 });

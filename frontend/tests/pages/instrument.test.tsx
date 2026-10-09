@@ -29,7 +29,59 @@ describe("Instrument detail", () => {
     renderRoute("/instruments/HDFCBANK");
 
     expect(await screen.findByRole("table", { name: "Open lots" })).toBeInTheDocument();
-    expect(await screen.findByText("₹1,76,940.00")).toBeInTheDocument();
+    const position = await screen.findByRole("table", { name: "Position" });
+    expect(within(position).getByText("₹1,76,940.00")).toBeInTheDocument();
+  });
+
+  it("asks only for this instrument's transactions", async () => {
+    const seen: string[] = [];
+    server.use(http.get(`${API}/transactions`, ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return HttpResponse.json(f.transactions);
+    }));
+    renderRoute("/instruments/HDFCBANK");
+
+    await screen.findByRole("table", { name: "Transactions" });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((search) => search === "?instrument_id=HDFCBANK")).toBe(true);
+  });
+
+  describe("phone width", () => {
+    it("stacks the position per account, with a dash instead of ₹0 when unpriced", async () => {
+      server.use(http.get(`${API}/holdings`, () => HttpResponse.json([{
+        ...f.holdings[1], price: null, price_date: null, market_value: null,
+        unrealized_gain: null, unrealized_gain_pct: null, weight_pct: null,
+      }])));
+      renderRoute("/instruments/HDFCBANK");
+
+      const phone = await screen.findByRole("list", { name: "Position (phone)" });
+      expect(phone).toHaveTextContent("Zerodha");
+      expect(phone).toHaveTextContent("240");
+      expect(phone).toHaveTextContent("no price");
+      expect(phone).toHaveTextContent("—");
+      expect(phone).not.toHaveTextContent("₹0.00");
+    });
+
+    it("shows a priced position's value and signed gain", async () => {
+      renderRoute("/instruments/HDFCBANK");
+
+      const phone = await screen.findByRole("list", { name: "Position (phone)" });
+      expect(phone).toHaveTextContent("Zerodha");
+      expect(phone).toHaveTextContent("₹1,76,940.00");
+      expect(phone).toHaveTextContent("-₹21,060.00");
+    });
+
+    it("stacks the transactions, with corporate actions in words and reversal badges", async () => {
+      const reversed = { ...f.transactions[2], reversed_by: "t-mirror" };
+      server.use(http.get(`${API}/transactions`, () => HttpResponse.json([f.transactions[0], reversed])));
+      renderRoute("/instruments/HDFCBANK");
+
+      const phone = await screen.findByRole("list", { name: "Transactions (phone)" });
+      const items = within(phone).getAllByRole("listitem");
+      expect(items[0]).toHaveTextContent("Bonus");
+      expect(items[0]).toHaveTextContent("1 new per 1 held");
+      expect(items[1]).toHaveTextContent("reversed");
+    });
   });
 
   it("asks for the chosen range of prices", async () => {
