@@ -12,3 +12,12 @@ const TXN_TYPES: Record<string, string> = {
 
 export const assetClassLabel = (code: string): string => ASSET_CLASSES[code] ?? code;
 export const txnTypeLabel = (code: string): string => TXN_TYPES[code] ?? code;
+
+export function corporateActionText(
+  txnType: string, ratioFrom: number | null | undefined, ratioTo: number | null | undefined,
+): string | null {
+  if (ratioFrom == null || ratioTo == null) return null;
+  if (txnType === "BONUS") return `${ratioTo} new per ${ratioFrom} held`;
+  if (txnType === "SPLIT") return `${ratioFrom} → ${ratioTo}`;
+  return null;
+}
