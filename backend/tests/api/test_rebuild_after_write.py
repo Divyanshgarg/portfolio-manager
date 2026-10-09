@@ -61,6 +61,21 @@ def test_a_future_dated_transaction_is_accepted(client):
     assert r.status_code == 201
 
 
+def test_a_future_dated_oversell_is_a_422_and_books_nothing(client):
+    assert client.post("/transactions", json=BUY).status_code == 201
+
+    r = client.post("/transactions", json={
+        **BUY, "txn_type": "SELL", "trade_date": "2026-12-01", "quantity": "15"})
+
+    assert r.status_code == 422
+    assert isinstance(r.json()["detail"], str) and r.json()["detail"]
+    assert len(client.get("/transactions").json()) == 1
+    # The ledger is still readable and writable.
+    assert client.get("/lots").status_code == 200
+    assert client.get("/portfolio/summary").status_code == 200
+    assert client.post("/transactions", json={**BUY, "quantity": "1"}).status_code == 201
+
+
 def test_a_failed_rebuild_rolls_back_the_transaction(app, monkeypatch):
     def boom(self, start, today):
         raise RuntimeError("rebuild failed")

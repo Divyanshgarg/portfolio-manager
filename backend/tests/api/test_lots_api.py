@@ -52,3 +52,19 @@ def test_lots_without_filters_cover_every_instrument(client):
 
 def test_an_unknown_instrument_has_no_lots(client):
     assert client.get("/lots", params={"instrument_id": "NOPE"}).json() == []
+
+
+def test_a_future_dated_buy_is_in_neither_lots_nor_holdings_until_its_date(client, seeded):
+    LedgerService(seeded).book(
+        account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+        trade_date=date(2999, 1, 1), quantity=Decimal("5"), price=Decimal("100"))
+    seeded.commit()
+
+    lots = client.get("/lots").json()
+    assert "2999-01-01" not in [lot["acquired_on"] for lot in lots]
+    assert len(lots) == 2
+    holding = client.get("/holdings").json()
+    assert [h["quantity"] for h in holding] == ["240.0000"]
+
+    dated = client.get("/lots", params={"as_of": "2999-01-01"}).json()
+    assert "2999-01-01" in [lot["acquired_on"] for lot in dated]

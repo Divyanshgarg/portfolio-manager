@@ -5,8 +5,20 @@ import { usePrices } from "../../api/queries";
 import { Card } from "../../components/Card";
 import { RangeButtons } from "../../components/RangeButtons";
 import { EmptyState, ErrorState, Skeleton } from "../../components/States";
-import { compactINR, placeMarkers, toPriceSeries, tradeMarkers } from "../../lib/chart";
+import { compactINR, type PriceDatum, placeMarkers, toPriceSeries, tradeMarkers } from "../../lib/chart";
 import { formatDate, type Range, rangeStart, todayInIndia } from "../../lib/dates";
+import { formatINR } from "../../lib/money";
+
+export function PriceTooltip({ active, payload }: { active?: boolean; payload?: { payload: PriceDatum }[] }) {
+  if (!active || !payload?.length) return null;
+  const d = payload[0].payload;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-2 text-xs shadow dark:border-slate-700 dark:bg-slate-900">
+      <p className="font-medium">{formatDate(d.date)}</p>
+      <p>Close {formatINR(d.closeText)}</p>
+    </div>
+  );
+}
 
 export function PriceChart({ instrumentId, transactions }: { instrumentId: string; transactions: Transaction[] }) {
   const [range, setRange] = useState<Range>("1Y");
@@ -33,7 +45,7 @@ export function PriceChart({ instrumentId, transactions }: { instrumentId: strin
               <CartesianGrid strokeDasharray="3 3" className="stroke-slate-200 dark:stroke-slate-800" />
               <XAxis dataKey="date" tickFormatter={(d: string) => formatDate(d).slice(3)} minTickGap={40} />
               <YAxis tickFormatter={compactINR} width={72} domain={["auto", "auto"]} />
-              <Tooltip labelFormatter={(d) => formatDate(String(d))} />
+              <Tooltip content={<PriceTooltip />} />
               <Line type="monotone" dataKey="close" name="Close" stroke="#0369a1" dot={false} />
               {markers.map((m) => (
                 <ReferenceDot key={m.id} x={m.date} y={m.price} r={5}

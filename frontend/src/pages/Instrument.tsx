@@ -108,7 +108,7 @@ export default function Instrument() {
           )}
         </Card>
 
-        <Card title="Open lots"><LotsTable instrumentId={id} /></Card>
+        <Card title="Open lots"><LotsTable instrumentId={id} showAccount /></Card>
 
         <Card title="Transactions">
           {txns.isPending && <Skeleton className="h-16" />}

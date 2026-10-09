@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ledger.api.routers import (
     accounts,
@@ -13,6 +14,11 @@ from ledger.api.routers import (
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Ledger — personal portfolio manager", version="0.1.0")
+    # DNS-rebinding guard: the API is loopback-only with no login, so refuse any
+    # request whose Host is not a loopback name ("testserver" is TestClient's).
+    app.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
+    )
 
     @app.get("/health", tags=["meta"])
     def health() -> dict[str, str]:

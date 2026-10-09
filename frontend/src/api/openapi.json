@@ -1471,7 +1471,7 @@
     },
     "/lots": {
       "get": {
-        "description": "Open tax lots, oldest first, optionally for one instrument and/or account.",
+        "description": "Open tax lots on `as_of` (default today in India), oldest first,\noptionally for one instrument and/or account.",
         "operationId": "open_lots_lots_get",
         "parameters": [
           {
@@ -1504,6 +1504,23 @@
                 }
               ],
               "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
             }
           }
         ],

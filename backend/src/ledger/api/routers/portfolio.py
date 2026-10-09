@@ -36,8 +36,11 @@ def holdings(
 def open_lots(
     instrument_id: str | None = None,
     account_id: str | None = None,
+    as_of: date | None = None,
     session: Session = Depends(get_session),
+    today: date = Depends(get_today),
 ):
-    """Open tax lots, oldest first, optionally for one instrument and/or account."""
-    lots = PortfolioService(session).open_lots(instrument_id, account_id)
+    """Open tax lots on `as_of` (default today in India), oldest first,
+    optionally for one instrument and/or account."""
+    lots = PortfolioService(session).open_lots(as_of or today, instrument_id, account_id)
     return [LotOut.model_validate(lot, from_attributes=True) for lot in lots]

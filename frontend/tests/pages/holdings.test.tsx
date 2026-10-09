@@ -93,6 +93,7 @@ describe("Holdings", () => {
     expect(within(lots).getAllByRole("row")).toHaveLength(3);   // header + 2 lots
     expect(within(lots).getByText("bonus")).toBeInTheDocument();
     expect(within(lots).getByText("₹1,650.00")).toBeInTheDocument();
+    expect(within(lots).queryByRole("columnheader", { name: "Account" })).not.toBeInTheDocument();
   });
 
   it("hides the lots again on a second click", async () => {

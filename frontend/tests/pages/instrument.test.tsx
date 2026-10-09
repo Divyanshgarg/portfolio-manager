@@ -33,6 +33,14 @@ describe("Instrument detail", () => {
     expect(within(position).getByText("₹1,76,940.00")).toBeInTheDocument();
   });
 
+  it("names the account of each open lot, since the card spans every account", async () => {
+    renderRoute("/instruments/HDFCBANK");
+
+    const lots = await screen.findByRole("table", { name: "Open lots" });
+    expect(within(lots).getByRole("columnheader", { name: "Account" })).toBeInTheDocument();
+    expect(within(lots).getAllByText("ZERODHA")).toHaveLength(2);
+  });
+
   it("asks only for this instrument's transactions", async () => {
     const seen: string[] = [];
     server.use(http.get(`${API}/transactions`, ({ request }) => {

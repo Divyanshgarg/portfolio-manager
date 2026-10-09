@@ -4,7 +4,10 @@ import { ErrorState, Skeleton } from "../../components/States";
 import { formatDate } from "../../lib/dates";
 import { formatINR, formatQty } from "../../lib/money";
 
-export function LotsTable({ instrumentId, accountId }: { instrumentId: string; accountId?: string }) {
+/** `showAccount` adds an Account column, for views that span accounts. */
+export function LotsTable({ instrumentId, accountId, showAccount = false }: {
+  instrumentId: string; accountId?: string; showAccount?: boolean;
+}) {
   const lots = useLots({ instrument_id: instrumentId, account_id: accountId });
   if (lots.isPending) return <Skeleton className="h-16" />;
   if (lots.isError) return <ErrorState error={lots.error} onRetry={() => lots.refetch()} />;
@@ -12,13 +15,14 @@ export function LotsTable({ instrumentId, accountId }: { instrumentId: string; a
   return (
     <table aria-label="Open lots" className="w-full text-sm">
       <thead className="text-left text-slate-500">
-        <tr><th className="py-1">Acquired</th><th className="text-right">Quantity</th>
+        <tr><th className="py-1">Acquired</th>{showAccount && <th>Account</th>}<th className="text-right">Quantity</th>
           <th className="text-right">Cost</th><th className="text-right">Cost / unit</th></tr>
       </thead>
       <tbody>
         {lots.data.map((lot) => (
           <tr key={lot.lot_id} className="border-t border-slate-100 dark:border-slate-800">
             <td className="py-1">{formatDate(lot.acquired_on)} {lot.is_bonus && <Badge tone="muted">bonus</Badge>}</td>
+            {showAccount && <td>{lot.account_id}</td>}
             <td className="text-right tabular-nums">{formatQty(lot.remaining_quantity)}</td>
             <td className="text-right tabular-nums">{formatINR(lot.remaining_cost)}</td>
             <td className="text-right tabular-nums">{formatINR(lot.cost_per_unit)}</td>

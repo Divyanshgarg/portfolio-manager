@@ -139,10 +139,15 @@ class ValuationService:
 
         A start before the first trade begins at the first trade instead. A
         start after today (a future-dated trade) has nothing to rebuild yet.
+
+        The whole ledger is replayed first, whatever the start: a future-dated
+        oversell never shows in the dated range, yet would break every later
+        read. InsufficientQuantity propagates so the caller can refuse it.
         """
         events = self._events()
         if not events:
             return None
+        replay(events)
         start = max(start, min(e.trade_date for e in events))
         if start > today:
             return None

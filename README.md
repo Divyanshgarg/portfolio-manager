@@ -30,7 +30,7 @@ cd ~/Developer/playground/portfolio-manager
 make dev                          # Colima if needed, Postgres, migrations, API, web UI
 ```
 
-`make dev` runs `scripts/dev.sh`: it starts Colima if `docker ps` fails, brings
+`make dev` runs `scripts/dev.sh`: it starts Colima if `docker info` fails, brings
 up Postgres on :5432, applies the migrations, then runs the API on
 127.0.0.1:8000 (with `--reload`) and the Vite dev server on 127.0.0.1:5173. Leave
 it running while you poke at the code. Open **<http://127.0.0.1:5173>** for the
@@ -104,7 +104,8 @@ The web app is built on a few more endpoints:
   asset class.
 - `GET /holdings?as_of=` — every open position with its instrument, account,
   gain % and weight.
-- `GET /lots?instrument_id=&account_id=` — open tax lots, oldest first.
+- `GET /lots?instrument_id=&account_id=&as_of=` — open tax lots on `as_of` (by
+  default today in India), oldest first.
 - `POST /prices/fetch` — what `ledger prices fetch` does, then refreshes the
   daily series. A source that fails is reported in the body, with a 200.
 - `GET /transactions` takes `account_id`, `instrument_id`, `txn_type`, `from`
@@ -112,8 +113,8 @@ The web app is built on a few more endpoints:
   been reversed.
 
 A write that cannot stand — selling more than is held, or reversing a buy that
-a later sell depends on — is refused with a 422. The daily series is rebuilt
-after every write.
+a later sell depends on — is refused with a 422, even when the sell is dated in
+the future. The daily series is rebuilt after every write.
 
 ### The CLI
 
@@ -131,6 +132,18 @@ ever wrong, you throw it away and recompute.
 `positions` never touches the derived tables; it replays the ledger live. It
 values holdings as of today by default, so a trade dated in the future is not
 included.
+
+### Upgrading an existing database
+
+After pulling a newer version, run `.venv/bin/alembic upgrade head`, then
+`.venv/bin/ledger valuations rebuild` once: older `daily_valuations` rows
+predate the ex-date and adjusted-price flag columns. If the NIFTY50 instrument
+still has the symbol `^NSEI`, re-seed it or update its symbol to `Nifty 50`
+(the NSE index name the index source looks up).
+
+The CLI's `ledger prices fetch` and `ledger prices backfill` do not rebuild the
+daily series; the web app's Refresh prices does. After a CLI backfill, run
+`ledger valuations rebuild`.
 
 ### The database
 
@@ -338,7 +351,9 @@ preserving.
 machine uses Colima; Docker Desktop's installer is blocked here, so do not try
 to install it.
 
-**`port 8000 already in use`** — `lsof -ti:8000 | xargs kill`.
+**`port 8000` or `port 5173` already in use** — `make dev` stops with a message
+naming the port. Find what holds it with `lsof -nP -iTCP:8000 -sTCP:LISTEN`
+(or `:5173`), stop that process yourself, and run `make dev` again.
 
 **Tests fail with connection refused** — Postgres is not up.
 `docker compose up -d --wait`.

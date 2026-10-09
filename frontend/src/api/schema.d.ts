@@ -123,7 +123,8 @@ export interface paths {
         };
         /**
          * Open Lots
-         * @description Open tax lots, oldest first, optionally for one instrument and/or account.
+         * @description Open tax lots on `as_of` (default today in India), oldest first,
+         *     optionally for one instrument and/or account.
          */
         get: operations["open_lots_lots_get"];
         put?: never;
@@ -903,6 +904,7 @@ export interface operations {
             query?: {
                 instrument_id?: string | null;
                 account_id?: string | null;
+                as_of?: string | null;
             };
             header?: never;
             path?: never;

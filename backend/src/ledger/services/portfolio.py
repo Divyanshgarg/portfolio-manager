@@ -116,9 +116,9 @@ class PortfolioService:
         ))
 
     def open_lots(
-        self, instrument_id: str | None = None, account_id: str | None = None
+        self, as_of: date, instrument_id: str | None = None, account_id: str | None = None
     ) -> list[OpenLot]:
-        """Every lot with units left, from a fresh replay of the ledger.
+        """Every lot with units left on `as_of`, from a fresh replay of the ledger.
 
         Replayed rather than read from tax_lots, which only `ledger recompute`
         refreshes, so a transaction booked a moment ago is already here.
@@ -136,7 +136,7 @@ class PortfolioService:
                 cost_per_unit=price(lot.remaining_cost / lot.remaining_quantity),
                 is_bonus=lot.lot_id in bonus_ids,
             )
-            for lot in replay(events).lots
+            for lot in replay(events, as_of=as_of).lots
             if lot.remaining_quantity > ZERO
             and (account_id is None or lot.account_id == account_id)
         ]
