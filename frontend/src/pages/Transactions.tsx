@@ -21,7 +21,7 @@ function RowAction({ txn, onReverse }: { txn: Transaction; onReverse: (t: Transa
   if (txn.reverses_txn_id) return <Badge tone="muted">reversal</Badge>;
   return (
     <button type="button" onClick={() => onReverse(txn)}
-      className="rounded border border-slate-300 px-2 py-0.5 text-xs dark:border-slate-700">Reverse</button>
+      className="min-h-11 rounded border border-slate-300 px-3 py-0.5 text-xs md:min-h-0 md:px-2 dark:border-slate-700">Reverse</button>
   );
 }
 

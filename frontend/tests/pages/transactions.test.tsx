@@ -135,6 +135,13 @@ describe("Transactions", () => {
     await waitFor(() => expect(bodies).toEqual([{ reason: "wrong quantity" }]));
   });
 
+  it("gives Reverse a 44px-tall touch target on a phone", async () => {
+    renderRoute("/transactions");
+    const cards = await screen.findByRole("list", { name: "Ledger (phone)" });
+
+    expect(within(cards).getAllByRole("button", { name: "Reverse" })[0]).toHaveClass("min-h-11", "md:min-h-0");
+  });
+
   it("offers no Reverse on a reversed transaction or a reversing entry", async () => {
     server.use(http.get(`${API}/transactions`, () => HttpResponse.json([
       { ...f.transactions[2], id: "orig", reversed_by: "mirror" },
