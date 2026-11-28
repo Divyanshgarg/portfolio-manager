@@ -247,7 +247,6 @@ def test_valuations_rebuild_refuses_a_reversed_range(seeded):
     assert "--from" in result.output
 
 
-from ledger.services.ledger_service import LedgerService as _Ledger
 
 EX_DATE = date(2025, 8, 26)
 
@@ -257,7 +256,7 @@ def hdfc_history(session):
     book(session, TxnType.BUY, date(2021, 3, 12), "240", "1551.95")
     book(session, TxnType.BUY, date(2023, 8, 8), "180", "1649.90")
     book(session, TxnType.SELL, date(2025, 8, 1), "300", "2012.20")
-    bonus = _Ledger(session).book(
+    bonus = LedgerService(session).book(
         account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BONUS,
         trade_date=EX_DATE, quantity=Decimal("0"), price=Decimal("0"),
         ratio_from=1, ratio_to=1,
@@ -291,7 +290,7 @@ def test_value_as_of_uses_the_ex_date_close_unscaled(seeded):
 
 def test_a_reversed_bonus_leaves_the_price_alone(seeded):
     bonus = hdfc_history(seeded)
-    _Ledger(seeded).reverse(bonus.id, reason="booked in error")
+    LedgerService(seeded).reverse(bonus.id, reason="booked in error")
     seeded.commit()
 
     [v] = ValuationService(seeded).value_as_of(EX_DATE)

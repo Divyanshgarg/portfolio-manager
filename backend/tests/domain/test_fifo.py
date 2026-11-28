@@ -2,6 +2,9 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
+from hypothesis import given
+from hypothesis import settings as hyp_settings
+from hypothesis import strategies as st
 
 from ledger.domain.fifo import (
     InsufficientQuantity,
@@ -204,10 +207,6 @@ def test_total_cost_is_conserved_across_a_partial_sale():
     consumed = sum((c.cost_basis for c in r.consumptions), ZERO)
     left = sum((x.total_cost for x in r.remaining_lots), ZERO)
     assert consumed + left == money("100000")
-
-
-from hypothesis import given, settings as hyp_settings
-from hypothesis import strategies as st
 
 
 @hyp_settings(max_examples=200)

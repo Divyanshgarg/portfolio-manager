@@ -2,6 +2,9 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from hypothesis import given
+from hypothesis import settings as hyp_settings
+from hypothesis import strategies as st
 
 from ledger.domain.enums import TxnType
 from ledger.domain.money import ZERO, money, price, quantity
@@ -478,10 +481,6 @@ def test_a_same_day_bonus_is_consumed_after_the_buy_it_derives_from():
     assert c.lot_id == "buy"
     assert c.cost_basis == money("100000.00")
     assert c.realized_gain == money("50000.00")
-
-
-from hypothesis import given, settings as hyp_settings
-from hypothesis import strategies as st
 
 
 @hyp_settings(max_examples=200)

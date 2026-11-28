@@ -14,8 +14,8 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-from ledger.config import settings
-from ledger.models import Base
+from ledger.config import settings  # noqa: E402  (after logging setup)
+from ledger.models import Base  # noqa: E402
 
 config.set_main_option("sqlalchemy.url", settings.database_url)
 target_metadata = Base.metadata

@@ -12,7 +12,7 @@ from decimal import Decimal
 
 from ledger.domain.enums import TxnType
 from ledger.domain.fifo import LotOpen
-from ledger.domain.money import ZERO, money, quantity
+from ledger.domain.money import ZERO, quantity
 
 
 def _check_ratio(ratio_from: int, ratio_to: int) -> None:
