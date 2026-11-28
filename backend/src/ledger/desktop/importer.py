@@ -29,7 +29,7 @@ from ledger.desktop.instance import acquire_instance_lock, app_cluster, recover_
 from ledger.desktop.migrate import upgrade_safely
 from ledger.desktop.paths import AppPaths
 from ledger.desktop.ports import free_loopback_port
-from ledger.desktop.postgres import AlreadyRunning
+from ledger.desktop.postgres import AlreadyRunning, PostgresError
 from ledger.desktop.settings import DesktopSettings, database_url, load_or_create_settings
 
 log = logging.getLogger("ledger.desktop.importer")
@@ -43,7 +43,7 @@ class NotEmpty(RuntimeError):
 
 
 class ImportFailed(RuntimeError):
-    """The import could not finish; the app's database was left empty."""
+    """The import could not finish; the app's data was left empty or untouched."""
 
 
 @dataclass(frozen=True)
@@ -66,40 +66,47 @@ def import_dump(paths: AppPaths, dump: Path) -> ImportSummary:
     if lock is None:
         raise AlreadyRunning("Ledger is running; close it first")
     try:
-        cluster = app_cluster(paths)
-        settings = load_or_create_settings(paths)
-        recover_postmaster(cluster)
-        if not cluster.is_initialized():
-            log.info("initialising a new cluster in %s", paths.pgdata)
-            cluster.init(settings.db_user, settings.db_password)
-
-        port = free_loopback_port()
-        cluster.start(port)
-        try:
-            cluster.ensure_database(settings.db_user, settings.db_password, port,
-                                    settings.db_name)
-            url = database_url(settings, port)
-            if _has_data(url):
-                raise NotEmpty("the app already has data")
-
-            _recreate_database(settings, port)
-            try:
-                _restore(cluster.pg_restore_path, settings, port, dump)
-                upgrade_safely(url, cluster.pg_dump_path, paths.backups)
-                summary = _rebuild_valuations(url)
-            except Exception as e:
-                log.exception("import failed; leaving the database empty")
-                message = " ".join(str(e).split()) or type(e).__name__
-                try:
-                    _recreate_database(settings, port)
-                except Exception as cleanup:
-                    log.exception("could not empty the database after a failed import")
-                    message += f" (and the database could not be emptied: {cleanup})"
-                raise ImportFailed(message) from e
-        finally:
-            cluster.stop()
+        return _import_locked(paths, dump)
+    except (PostgresError, psycopg.Error) as e:  # the cluster would not set up or start
+        raise ImportFailed(" ".join(str(e).split())) from e
     finally:
         os.close(lock)
+
+
+def _import_locked(paths: AppPaths, dump: Path) -> ImportSummary:
+    cluster = app_cluster(paths)
+    settings = load_or_create_settings(paths)
+    recover_postmaster(cluster)
+    if not cluster.is_initialized():
+        log.info("initialising a new cluster in %s", paths.pgdata)
+        cluster.init(settings.db_user, settings.db_password)
+
+    port = free_loopback_port()
+    try:
+        # Inside the try: pg_ctl can time out with a postmaster still coming up.
+        cluster.start(port)
+        cluster.ensure_database(settings.db_user, settings.db_password, port,
+                                settings.db_name)
+        url = database_url(settings, port)
+        if _has_data(url):
+            raise NotEmpty("the app already has data")
+
+        _recreate_database(settings, port)
+        try:
+            _restore(cluster.pg_restore_path, settings, port, dump)
+            upgrade_safely(url, cluster.pg_dump_path, paths.backups)
+            summary = _rebuild_valuations(url)
+        except Exception as e:
+            log.exception("import failed; leaving the database empty")
+            message = " ".join(str(e).split()) or type(e).__name__
+            try:
+                _recreate_database(settings, port)
+            except Exception as cleanup:
+                log.exception("could not empty the database after a failed import")
+                message += f" (and the database could not be emptied: {cleanup})"
+            raise ImportFailed(message) from e
+    finally:
+        cluster.stop()
     return summary
 
 

@@ -326,3 +326,15 @@ def _alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     return True
+
+
+def test_a_postgres_that_will_not_start_is_reported(app, dump_of_seeded_db, monkeypatch):
+    from ledger.desktop.postgres import PostgresError
+
+    def fail(self, port):
+        raise PostgresError("pg_ctl exited 1: could not start server")
+
+    monkeypatch.setattr(PostgresCluster, "start", fail)
+    with pytest.raises(ImportFailed, match="could not start server"):
+        import_dump(app.paths, dump_of_seeded_db)
+    assert not _postmaster_running(app)
