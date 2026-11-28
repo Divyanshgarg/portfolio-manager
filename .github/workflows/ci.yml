@@ -123,5 +123,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: frontend/playwright-report/
-          if-no-files-found: ignore
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          if-no-files-found: warn
