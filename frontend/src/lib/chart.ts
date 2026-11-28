@@ -67,6 +67,11 @@ export const toSlices = (classes: ClassWeight[]): Slice[] =>
   classes.map((c) => ({ key: c.asset_class, name: assetClassLabel(c.asset_class), value: Number(c.market_value) }));
 
 /** Axis labels: ₹6.18L, ₹1.25Cr. Never used for a figure a person reads as exact. */
+const PRICE_TICK = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** A price axis spans a narrow band (₹1,000 to ₹1,040), where compactINR would print ₹1.0K on every tick. */
+export const priceTick = (n: number): string => PRICE_TICK.format(n);
+
 export function compactINR(n: number): string {
   const sign = n < 0 ? "-" : "";
   const a = Math.abs(n);

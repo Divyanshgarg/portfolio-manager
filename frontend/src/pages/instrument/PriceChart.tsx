@@ -5,7 +5,7 @@ import { usePrices } from "../../api/queries";
 import { Card } from "../../components/Card";
 import { RangeButtons } from "../../components/RangeButtons";
 import { EmptyState, ErrorState, Skeleton } from "../../components/States";
-import { compactINR, type PriceDatum, placeMarkers, toPriceSeries, tradeMarkers } from "../../lib/chart";
+import { type PriceDatum, placeMarkers, priceTick, toPriceSeries, tradeMarkers } from "../../lib/chart";
 import { formatDate, type Range, rangeStart, todayInIndia } from "../../lib/dates";
 import { formatPrice } from "../../lib/money";
 
@@ -44,7 +44,7 @@ export function PriceChart({ instrumentId, transactions }: { instrumentId: strin
             <ComposedChart data={series}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-slate-200 dark:stroke-slate-800" />
               <XAxis dataKey="date" tickFormatter={(d: string) => formatDate(d).slice(3)} minTickGap={40} />
-              <YAxis tickFormatter={compactINR} width={72} domain={["auto", "auto"]} />
+              <YAxis tickFormatter={priceTick} width={80} domain={["auto", "auto"]} />
               <Tooltip content={<PriceTooltip />} />
               <Line type="monotone" dataKey="close" name="Close" stroke="#0369a1" dot={false} />
               {markers.map((m) => (

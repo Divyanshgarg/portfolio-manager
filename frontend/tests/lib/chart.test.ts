@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactINR, placeMarkers, toSlices, toValueSeries, tradeMarkers } from "../../src/lib/chart";
+import { compactINR, placeMarkers, priceTick, toSlices, toValueSeries, tradeMarkers } from "../../src/lib/chart";
 import * as f from "../msw/fixtures";
 
 describe("chart transforms", () => {
@@ -89,5 +89,15 @@ describe("chart transforms", () => {
     [0, "₹0"],
   ])("compactINR(%s) is %s", (n, expected) => {
     expect(compactINR(n)).toBe(expected);
+  });
+
+  it.each([
+    [1000, "₹1,000"],
+    [1010, "₹1,010"],
+    [1020.5, "₹1,020.5"],
+    [10.25, "₹10.25"],
+    [125000, "₹1,25,000"],
+  ])("priceTick(%s) is %s, so close prices get distinct axis labels", (n, expected) => {
+    expect(priceTick(n)).toBe(expected);
   });
 });
