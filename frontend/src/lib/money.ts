@@ -65,12 +65,15 @@ export function formatINR(
 
 /**
  * A per-unit price at the precision its source gave: two places at least, four
- * at most. A NAV of 812.3456 keeps its digits; a whole-rupee quote pads to .00.
+ * at most, counting only significant fractional digits. A NAV of 812.3456 keeps
+ * its digits; 737.2500 and a whole-rupee quote show as .25 and .00.
  */
 export function formatPrice(value: string | null | undefined): string {
   if (value == null) return DASH;
   const p = parse(value);
-  const places = Math.min(4, Math.max(2, p.scale));
+  // The API pads every price to four places; only the significant digits count.
+  const significant = p.scale - (/0*$/.exec(value.split(".")[1] ?? "")?.[0].length ?? 0);
+  const places = Math.min(4, Math.max(2, significant));
   const units = rescale(p, places);
   return signed(`₹${digits(units, places)}`, p.negative, units, false);
 }

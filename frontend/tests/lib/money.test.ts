@@ -102,5 +102,8 @@ describe("formatPrice", () => {
   it("pads one decimal to two", () => expect(formatPrice("1500.5")).toBe("₹1,500.50"));
   it("rounds beyond four, half up", () => expect(formatPrice("812.34565")).toBe("₹812.3457"));
   it("groups lakhs", () => expect(formatPrice("123456.7891")).toBe("₹1,23,456.7891"));
+  it("trims API padding to two", () => expect(formatPrice("737.2500")).toBe("₹737.25"));
+  it("trims padding but keeps three", () => expect(formatPrice("10.1250")).toBe("₹10.125"));
+  it("trims an all-zero fraction", () => expect(formatPrice("1650.0000")).toBe("₹1,650.00"));
   it("shows a dash for null", () => expect(formatPrice(null)).toBe("—"));
 });

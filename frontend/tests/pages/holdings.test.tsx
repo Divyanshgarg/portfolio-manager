@@ -101,7 +101,7 @@ describe("Holdings", () => {
     const lots = await screen.findByRole("table", { name: "Open lots" });
     expect(within(lots).getAllByRole("row")).toHaveLength(3);   // header + 2 lots
     expect(within(lots).getByText("bonus")).toBeInTheDocument();
-    expect(within(lots).getByText("₹1,650.0000")).toBeInTheDocument();
+    expect(within(lots).getByText("₹1,650.00")).toBeInTheDocument();
     expect(within(lots).queryByRole("columnheader", { name: "Account" })).not.toBeInTheDocument();
   });
 
@@ -139,7 +139,7 @@ describe("Holdings", () => {
 
       const phone = await screen.findByRole("list", { name: "Equity holdings (phone)" });
       const hdfc = within(phone).getAllByRole("listitem").find((li) => li.textContent?.includes("HDFC Bank"));
-      expect(hdfc).toHaveTextContent("₹737.2500 on 06 Oct 2026");
+      expect(hdfc).toHaveTextContent("₹737.25 on 06 Oct 2026");
     });
 
     it("shows a dash and a badge for an unpriced holding, never ₹0", async () => {
