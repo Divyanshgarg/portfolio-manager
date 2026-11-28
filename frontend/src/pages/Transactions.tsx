@@ -6,15 +6,15 @@ import { SelectField, TextField } from "../components/Field";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
 import { formatDate } from "../lib/dates";
+import { TXN_TYPES } from "../lib/enums";
 import { txnTypeLabel } from "../lib/labels";
 import { DASH, formatINR } from "../lib/money";
 import { txnDetails } from "../lib/txn";
-import { FORM_TYPES } from "./transactions/form";
 import { NewTransactionDialog } from "./transactions/NewTransactionDialog";
 import { ReverseDialog } from "./transactions/ReverseDialog";
 
 const ALL = { value: "", label: "All" };
-const TYPE_FILTER = [ALL, ...FORM_TYPES.map((t) => ({ value: t, label: txnTypeLabel(t) }))];
+const TYPE_FILTER = [ALL, ...TXN_TYPES.map((t) => ({ value: t, label: txnTypeLabel(t) }))];
 
 function RowAction({ txn, onReverse }: { txn: Transaction; onReverse: (t: Transaction) => void }) {
   if (txn.reversed_by) return <Badge tone="muted">reversed</Badge>;

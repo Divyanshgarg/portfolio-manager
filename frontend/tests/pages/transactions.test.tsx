@@ -2,6 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { TXN_TYPES } from "../../src/lib/enums";
+import { txnTypeLabel } from "../../src/lib/labels";
 import * as f from "../msw/fixtures";
 import { API } from "../msw/handlers";
 import { server } from "../msw/server";
@@ -39,6 +41,25 @@ describe("Transactions", () => {
     await userEvent.selectOptions(screen.getByLabelText("Filter by type"), "SELL");
 
     await waitFor(() => expect(seen.at(-1)).toBe("?txn_type=SELL"));
+  });
+
+  it("offers every transaction type in the type filter", async () => {
+    const seen: string[] = [];
+    server.use(http.get(`${API}/transactions`, ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return HttpResponse.json(f.transactions);
+    }));
+    renderRoute("/transactions");
+    await screen.findByRole("table", { name: "Ledger" });
+    const filter = screen.getByLabelText("Filter by type");
+
+    expect(within(filter).getAllByRole("option").map((o) => o.textContent))
+      .toEqual(["All", ...TXN_TYPES.map(txnTypeLabel)]);
+    expect(within(filter).getAllByRole("option")).toHaveLength(16);
+
+    await userEvent.selectOptions(filter, "Merger in");
+
+    await waitFor(() => expect(seen.at(-1)).toBe("?txn_type=MERGER_IN"));
   });
 
   it("books a buy with money sent as strings", async () => {
