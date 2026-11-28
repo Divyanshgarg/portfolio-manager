@@ -200,6 +200,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/prices/refresh-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Refresh Status
+         * @description Whether a price refresh is running here, and the last one's report.
+         *
+         *     The Refresh prices button and the desktop app's launch fetch both count.
+         *     `last_report` is null until a refresh has finished since the server started.
+         */
+        get: operations["refresh_status_prices_refresh_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/prices/{instrument_id}": {
         parameters: {
             query?: never;
@@ -546,6 +569,16 @@ export interface components {
             price_date: string;
             /** Source */
             source: string;
+        };
+        /**
+         * RefreshStatusOut
+         * @description Whether a price refresh (the button's or the desktop app's launch fetch) is
+         *     running in this server, and the report of the last one to finish.
+         */
+        RefreshStatusOut: {
+            last_report: components["schemas"]["FetchReportOut"] | null;
+            /** Running */
+            running: boolean;
         };
         /** ReverseRequest */
         ReverseRequest: {
@@ -1013,6 +1046,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FetchReportOut"];
+                };
+            };
+        };
+    };
+    refresh_status_prices_refresh_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshStatusOut"];
                 };
             };
         };

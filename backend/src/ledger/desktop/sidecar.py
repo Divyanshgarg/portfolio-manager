@@ -143,7 +143,7 @@ def run_sidecar(paths: AppPaths, parent_pid: int | None, out: TextIO) -> int:
         _emit(out, f"ready {port}")
         log.info("ready on http://127.0.0.1:%d/", port)
 
-        # --- Task 7 hook: start the background price refresh here. ---
+        _start_launch_refresh()
 
         reason = _wait_for_stop(parent_pid)
         log.info("shutting down: %s", reason)
@@ -237,6 +237,21 @@ def _daily_backup(pg_dump: Path, url: str, backups: Path) -> None:
         return
     if taken is not None:
         log.info("daily backup written to %s", taken)
+
+
+def _start_launch_refresh() -> None:
+    """Refresh old prices in a daemon thread. Never fatal: a failure is logged.
+
+    Not joined at shutdown: Postgres's fast stop ends its connection, and a
+    daemon thread does not hold the process open.
+    """
+    try:
+        from ledger.clock import today_in_india
+        from ledger.desktop.startup_fetch import start_startup_fetch
+
+        start_startup_fetch(today_in_india())
+    except Exception:
+        log.exception("could not start the launch price refresh; continuing without it")
 
 
 def _start_server(app):

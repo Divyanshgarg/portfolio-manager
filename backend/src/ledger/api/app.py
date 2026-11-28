@@ -12,6 +12,7 @@ from ledger.api.routers import (
     portfolio,
     positions,
     prices,
+    refresh_status,
     transactions,
     valuations,
 )
@@ -38,6 +39,8 @@ def create_app(api_prefix: str = "", static_dir: Path | None = None) -> FastAPI:
     api.include_router(transactions.router)
     api.include_router(positions.router)
     api.include_router(valuations.router)
+    # Before prices: its GET /prices/{instrument_id} would take "refresh-status".
+    api.include_router(refresh_status.router)
     api.include_router(prices.router)
     api.include_router(portfolio.router)
     app.include_router(api)

@@ -1,5 +1,6 @@
 import type {
-  Account, FetchReport, Holding, Instrument, Lot, Price, Summary, Transaction, ValuationPoint,
+  Account, FetchReport, Holding, Instrument, Lot, Price, RefreshStatus, Summary, Transaction,
+  ValuationPoint,
 } from "../../src/api/client";
 
 export const summary: Summary = {
@@ -95,3 +96,6 @@ export const fetchReport: FetchReport = {
   days_skipped: 0, failures: [], warnings: [], unroutable: [], unmatched: [],
   earliest_price_date: "2026-10-01",
 };
+
+/** No refresh running and none finished since the server started: `make dev`'s steady state. */
+export const refreshIdle: RefreshStatus = { running: false, last_report: null };

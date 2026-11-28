@@ -130,6 +130,23 @@ def test_first_launch_prints_ready_and_serves(home):
     assert "Uvicorn running" in log or "Application startup complete" in log
 
 
+def test_launch_with_no_prices_runs_the_refresh_and_reports_it(home):
+    """A new database has no prices, so the launch fetch runs. With no instruments it
+    asks no source, so nothing leaves the machine; its empty report still arrives."""
+    s = home.launch()
+    port = s.ready_port()
+    status_url = f"http://127.0.0.1:{port}/api/prices/refresh-status"
+    deadline = time.monotonic() + 15
+    while (body := httpx.get(status_url).json())["last_report"] is None:
+        assert time.monotonic() < deadline, f"no launch refresh report: {body}"
+        time.sleep(0.1)
+    assert body["running"] is False
+    assert body["last_report"]["prices_written"] == 0
+    assert body["last_report"]["failures"] == []
+    assert s.stop() == 0
+    assert "launch price refresh done" in (home / "logs" / "api.log").read_text()
+
+
 def test_second_launch_takes_a_daily_backup(home):
     first = home.launch()
     first.ready_port()

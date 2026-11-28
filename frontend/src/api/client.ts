@@ -18,6 +18,7 @@ export type AccountCreate = Schemas["AccountCreate"];
 export type Instrument = Schemas["InstrumentOut"];
 export type InstrumentCreate = Schemas["InstrumentCreate"];
 export type FetchReport = Schemas["FetchReportOut"];
+export type RefreshStatus = Schemas["RefreshStatusOut"];
 export type AccountType = Schemas["AccountType"];
 export type AssetClass = Schemas["AssetClass"];
 export type TxnType = Schemas["TxnType"];
@@ -130,4 +131,5 @@ export const api = {
   createInstrument: (body: InstrumentCreate) =>
     request<Instrument>("POST", "/instruments", { body }),
   fetchPrices: () => request<FetchReport>("POST", "/prices/fetch"),
+  refreshStatus: () => request<RefreshStatus>("GET", "/prices/refresh-status"),
 };

@@ -768,6 +768,31 @@
         "title": "PriceOut",
         "type": "object"
       },
+      "RefreshStatusOut": {
+        "description": "Whether a price refresh (the button's or the desktop app's launch fetch) is\nrunning in this server, and the report of the last one to finish.",
+        "properties": {
+          "last_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FetchReportOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "running",
+          "last_report"
+        ],
+        "title": "RefreshStatusOut",
+        "type": "object"
+      },
       "ReverseRequest": {
         "properties": {
           "reason": {
@@ -1687,6 +1712,28 @@
           }
         },
         "summary": "Fetch Prices",
+        "tags": [
+          "prices"
+        ]
+      }
+    },
+    "/prices/refresh-status": {
+      "get": {
+        "description": "Whether a price refresh is running here, and the last one's report.\n\nThe Refresh prices button and the desktop app's launch fetch both count.\n`last_report` is null until a refresh has finished since the server started.",
+        "operationId": "refresh_status_prices_refresh_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Refresh Status",
         "tags": [
           "prices"
         ]
