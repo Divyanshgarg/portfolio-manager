@@ -134,7 +134,7 @@ export default function Holdings() {
   if (holdings.isPending || summary.isPending) return <><PageHeader title="Holdings" /><Skeleton className="h-64" /></>;
   if (holdings.data.length === 0) {
     return (<><PageHeader title="Holdings" /><EmptyState title="No holdings yet">
-      <Link to="/transactions" className="text-sky-700 underline">Add a transaction</Link></EmptyState></>);
+      <Link to="/transactions" className="text-sky-700 underline dark:text-sky-400">Add a transaction</Link></EmptyState></>);
   }
   return (
     <>

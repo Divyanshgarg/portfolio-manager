@@ -37,4 +37,10 @@ describe("the app shell", () => {
 
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
   });
+
+  it("keeps the not-found link readable in dark mode", async () => {
+    renderRoute("/nowhere");
+
+    expect(await screen.findByRole("link", { name: "Back to the dashboard" })).toHaveClass("dark:text-sky-400");
+  });
 });

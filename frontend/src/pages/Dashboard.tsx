@@ -37,7 +37,7 @@ export default function Dashboard() {
       </div>
       {s.positions === 0 ? (
         <EmptyState title="No holdings yet">
-          <Link to="/transactions" className="text-sky-700 underline">Add a transaction</Link>
+          <Link to="/transactions" className="text-sky-700 underline dark:text-sky-400">Add a transaction</Link>
         </EmptyState>
       ) : (
         <div className="space-y-4">
