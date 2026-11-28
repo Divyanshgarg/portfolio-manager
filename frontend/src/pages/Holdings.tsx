@@ -36,7 +36,7 @@ function Group({ group }: { group: HoldingGroup }) {
   const rowKey = (h: Holding) => `${h.account_id}/${h.instrument_id}`;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <h2 className="flex items-baseline justify-between border-b border-slate-200 px-4 py-3 font-semibold dark:border-slate-800">
         <span>{group.label}</span>
         {group.marketValue && (
