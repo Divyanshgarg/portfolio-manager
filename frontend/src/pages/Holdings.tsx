@@ -99,7 +99,7 @@ function Group({ group }: { group: HoldingGroup }) {
               <span className="flex items-start gap-2">
                 <button type="button" aria-expanded={phoneOpen === rowKey(h)}
                   aria-label={`${phoneOpen === rowKey(h) ? "Hide" : "Show"} lots for ${h.instrument_name}`}
-                  className="px-1"
+                  className="-my-2.5 -mr-3.5 -ml-3 flex min-h-11 min-w-11 items-center justify-center"
                   onClick={() => setPhoneOpen(phoneOpen === rowKey(h) ? null : rowKey(h))}>{phoneOpen === rowKey(h) ? "▾" : "▸"}</button>
                 <Link to={`/instruments/${h.instrument_id}`} className="font-medium">{h.instrument_name}</Link>
               </span>

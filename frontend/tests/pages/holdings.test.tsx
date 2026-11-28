@@ -105,6 +105,13 @@ describe("Holdings", () => {
     expect(within(lots).queryByRole("columnheader", { name: "Account" })).not.toBeInTheDocument();
   });
 
+  it("gives the phone lots toggle a 44px touch target", async () => {
+    renderRoute("/holdings");
+    const cards = await screen.findByRole("list", { name: "Equity holdings (phone)" });
+
+    expect(within(cards).getByRole("button", { name: "Show lots for HDFC Bank" })).toHaveClass("min-h-11", "min-w-11");
+  });
+
   it("hides the lots again on a second click", async () => {
     renderRoute("/holdings");
     const equity = await screen.findByRole("table", { name: "Equity holdings" });
