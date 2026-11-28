@@ -1,0 +1,106 @@
+import os
+import stat
+
+import psycopg
+import pytest
+
+from ledger.desktop.ports import free_loopback_port
+from ledger.desktop.postgres import AlreadyRunning, PostgresCluster  # noqa: F401
+
+
+def test_init_start_stop_roundtrip(cluster):
+    cluster.init("ledger", "pw")
+    assert cluster.is_initialized()
+    port = free_loopback_port()
+    cluster.start(port)
+    cluster.ensure_database("ledger", "pw", port, "ledger")
+    with psycopg.connect(f"postgresql://ledger:pw@127.0.0.1:{port}/ledger") as c:
+        assert c.execute("select 1").fetchone() == (1,)
+    cluster.stop()
+    assert not (cluster.data_dir / "postmaster.pid").exists()
+
+
+def test_ensure_database_is_idempotent(cluster):
+    cluster.init("ledger", "pw")
+    port = free_loopback_port()
+    cluster.start(port)
+    cluster.ensure_database("ledger", "pw", port, "ledger")
+    cluster.ensure_database("ledger", "pw", port, "ledger")
+    cluster.stop()
+
+
+def test_password_is_required(cluster):  # scram, not trust
+    cluster.init("ledger", "pw")
+    port = free_loopback_port()
+    cluster.start(port)
+    with pytest.raises(psycopg.OperationalError):
+        psycopg.connect(f"postgresql://ledger:wrong@127.0.0.1:{port}/postgres")
+    cluster.stop()
+
+
+def test_init_leaves_no_password_file_behind(cluster, tmp_path):
+    cluster.init("ledger", "pw")
+    leftovers = [p for p in tmp_path.rglob("*") if p.is_file() and p.read_bytes() == b"pw"]
+    assert leftovers == []
+    assert stat.S_IMODE(cluster.data_dir.stat().st_mode) == 0o700
+
+
+def test_stale_pid_is_removed(cluster):
+    cluster.init("ledger", "pw")
+    (cluster.data_dir / "postmaster.pid").write_text("999999\n")
+    assert cluster.recover_stale_pid() is True
+    assert not (cluster.data_dir / "postmaster.pid").exists()
+
+
+def test_no_pid_file_is_nothing_to_recover(cluster):
+    cluster.init("ledger", "pw")
+    assert cluster.recover_stale_pid() is False
+
+
+def test_refuses_when_live_postmaster_owns_data_dir(cluster):
+    cluster.init("ledger", "pw")
+    cluster.start(free_loopback_port())
+    with pytest.raises(AlreadyRunning):
+        cluster.recover_stale_pid()
+    cluster.stop()
+
+
+def test_stop_when_not_running_is_a_no_op(cluster):
+    cluster.stop()  # not even initialized
+    cluster.init("ledger", "pw")
+    cluster.stop()
+
+
+def test_binds_only_loopback(cluster):
+    cluster.init("ledger", "pw")
+    port = free_loopback_port()
+    cluster.start(port)
+    with psycopg.connect(f"postgresql://ledger:pw@127.0.0.1:{port}/postgres") as c:
+        assert c.execute("SHOW listen_addresses").fetchone() == ("127.0.0.1",)
+        assert c.execute("SHOW unix_socket_directories").fetchone() == ("",)
+    assert not any(p.name.startswith(".s.PGSQL") for p in cluster.data_dir.iterdir())
+    cluster.stop()
+
+
+def test_password_never_reaches_argv(cluster, monkeypatch):
+    import subprocess
+
+    seen = []
+    real_run = subprocess.run
+
+    def spy(args, *a, **kw):
+        seen.append(list(args))
+        return real_run(args, *a, **kw)
+
+    monkeypatch.setattr(subprocess, "run", spy)
+    cluster.init("ledger", "s3cret-pw")
+    cluster.start(free_loopback_port())
+    cluster.stop()
+    assert seen and not any("s3cret-pw" in arg for args in seen for arg in args)
+
+
+def test_tool_paths_point_into_bin_dir(pg_bin, tmp_path):
+    c = PostgresCluster(pg_bin, tmp_path / "pgdata", tmp_path / "log")
+    assert c.pg_dump_path == pg_bin / "pg_dump"
+    assert c.pg_restore_path == pg_bin / "pg_restore"
+    assert os.fspath(c.data_dir) == os.fspath(tmp_path / "pgdata")
