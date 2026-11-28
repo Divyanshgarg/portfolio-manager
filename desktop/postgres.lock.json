@@ -1,5 +1,5 @@
 {
-  "version": "16.16.0",
-  "url": "https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-darwin-arm64v8/16.16.0/embedded-postgres-binaries-darwin-arm64v8-16.16.0.jar",
-  "sha256": "f8c8cbd962a25a15e918fe094813a9ad48e6c99e0c9e93a1cf98b986cb840dd7"
+  "version": "16.16-1",
+  "url": "https://get.enterprisedb.com/postgresql/postgresql-16.16-1-osx-binaries.zip",
+  "sha256": "48d4f9870a929d2ac3488620f18271ab5c6e8221574a3d48f58fa66ca569c137"
 }

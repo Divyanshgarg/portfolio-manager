@@ -5,7 +5,7 @@ import psycopg
 import pytest
 
 from ledger.desktop.ports import free_loopback_port
-from ledger.desktop.postgres import AlreadyRunning, PostgresCluster  # noqa: F401
+from ledger.desktop.postgres import AlreadyRunning, PostgresCluster
 
 
 def test_init_start_stop_roundtrip(cluster):
@@ -104,3 +104,13 @@ def test_tool_paths_point_into_bin_dir(pg_bin, tmp_path):
     assert c.pg_dump_path == pg_bin / "pg_dump"
     assert c.pg_restore_path == pg_bin / "pg_restore"
     assert os.fspath(c.data_dir) == os.fspath(tmp_path / "pgdata")
+
+
+@pytest.mark.parametrize("tool", ["pg_dump_path", "pg_restore_path"])
+def test_bundled_client_tools_exist_and_are_16(pg_bin, tmp_path, tool):
+    import subprocess
+
+    path = getattr(PostgresCluster(pg_bin, tmp_path / "pgdata", tmp_path / "log"), tool)
+    assert path.is_file()
+    out = subprocess.run([str(path), "--version"], capture_output=True, text=True, check=True)
+    assert "(PostgreSQL) 16." in out.stdout

@@ -1,16 +1,20 @@
 """Fetch the pinned, relocatable Postgres 16 binaries the desktop app bundles.
 
-Downloads the archive named in desktop/postgres.lock.json, verifies its sha256
-before unpacking anything, and unpacks it to <dest>/{bin,lib,share}. It then
-checks with `otool -L` that no Mach-O file links an absolute path outside
-/usr/lib and /System, so the tree still works once copied into the .app.
+Downloads EDB's official macOS binaries zip named in desktop/postgres.lock.json,
+verifies its sha256 before unpacking anything, and extracts only what the app
+needs to <dest>/{bin,lib,share}:
 
-The source is zonky's embedded-postgres-binaries jar (a jar wrapping a .txz of
-EDB's macOS build), whose binaries use @rpath/@loader_path already: nothing is
-rewritten, so the original code signatures stay valid. The only absolute links
-are the optional PL/Perl, PL/Python and PL/Tcl modules, which load EDB's
-"language pack" from /Library/edb; Ledger uses none of them, so they (and their
-extension control/SQL files) are deleted before the check.
+- bin/: postgres, initdb, pg_ctl, pg_dump, pg_restore
+- lib/: the server's loadable modules (lib/postgresql/*.dylib) and only those
+  shared libraries that the kept binaries and modules link, transitively
+- share/postgresql/: catalog bootstrap files, timezones, extensions, ...
+
+EDB's binaries already link via @rpath/@loader_path, so nothing is rewritten and
+EDB's code signatures stay valid. The only absolute links are the optional
+PL/Perl, PL/Python and PL/Tcl modules, which load EDB's "language pack" from
+/Library/edb; Ledger uses none of them, so they and their extension files are
+dropped. Finally `otool -L` checks every kept Mach-O file and the script exits 1
+if any links an absolute path outside /usr/lib and /System.
 
 Usage: python scripts/fetch_postgres.py [--dest postgres]
 """
@@ -21,17 +25,19 @@ import argparse
 import hashlib
 import json
 import shutil
+import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LOCK_FILE = REPO_ROOT / "desktop" / "postgres.lock.json"
 
+ARCHIVE_ROOT = "pgsql"
+KEEP_BINS = ("postgres", "initdb", "pg_ctl", "pg_dump", "pg_restore")
 MACHO_MAGICS = {
     b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe",  # 32-bit
     b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",  # 64-bit
@@ -57,17 +63,22 @@ def is_macho(path: Path) -> bool:
         return f.read(4) in MACHO_MAGICS
 
 
-def bad_links(path: Path) -> list[str]:
-    """Absolute dylib references outside the system locations."""
+def linked(path: Path) -> list[str]:
+    """Every dylib reference `otool -L` reports, deduplicated across architectures."""
     out = subprocess.run(["otool", "-L", str(path)], capture_output=True, text=True, check=True)
-    bad: list[str] = []
+    refs: list[str] = []
     for line in out.stdout.splitlines():
         if not line.startswith("\t"):
             continue  # the file name / "(architecture x)" headers
         ref = line.strip().split(" (compatibility", 1)[0]
-        if ref.startswith("/") and not ref.startswith(ALLOWED_ABSOLUTE) and ref not in bad:
-            bad.append(ref)  # deduplicated across the slices of a universal binary
-    return bad
+        if ref not in refs:
+            refs.append(ref)
+    return refs
+
+
+def bad_links(path: Path) -> list[str]:
+    """Absolute dylib references outside the system locations."""
+    return [r for r in linked(path) if r.startswith("/") and not r.startswith(ALLOWED_ABSOLUTE)]
 
 
 def check_relocatable(root: Path) -> list[str]:
@@ -78,34 +89,64 @@ def check_relocatable(root: Path) -> list[str]:
     return problems
 
 
-def prune_language_modules(tree: Path) -> list[Path]:
-    """Delete the PL/Perl, PL/Python and PL/Tcl modules and their extension files."""
-    pruned = []
-    for sub in (tree / "lib" / "postgresql", tree / "share" / "postgresql" / "extension"):
-        for p in sorted(sub.iterdir()):
-            if any(m in p.name for m in PRUNED_MARKERS):
-                p.unlink()
-                pruned.append(p)
-    return pruned
+def wanted(rel: PurePosixPath) -> bool:
+    parts = rel.parts
+    if not parts or any(m in rel.name for m in PRUNED_MARKERS):
+        return False
+    if parts[0] == "bin":
+        return len(parts) == 2 and parts[1] in KEEP_BINS
+    if parts[0] == "lib":
+        # top-level shared libs (pruned to what's linked later) and server modules
+        return rel.suffix == ".dylib" and (
+            len(parts) == 2 or (len(parts) == 3 and parts[1] == "postgresql")
+        )
+    return parts[0] == "share" and len(parts) > 2 and parts[1] == "postgresql"
 
 
-def unpack(archive: Path, work: Path) -> Path:
-    """Unpack the jar's inner .txz to work/tree and return that directory."""
-    with zipfile.ZipFile(archive) as jar:
-        inner = [n for n in jar.namelist() if n.endswith(".txz")]
-        if len(inner) != 1:
-            raise SystemExit(f"expected one .txz in the jar, found {inner}")
-        txz = work / "postgres.txz"
-        with jar.open(inner[0]) as src, txz.open("wb") as dst:
-            shutil.copyfileobj(src, dst)
-    tree = work / "tree"
-    tree.mkdir()
-    with tarfile.open(txz, "r:xz") as tar:
-        tar.extractall(tree, filter="data")  # refuses absolute paths and escapes
-    for sub in ("bin", "lib", "share"):
+def extract(archive: Path, tree: Path) -> None:
+    """Extract the wanted regular files from the zip, keeping their permission bits."""
+    with zipfile.ZipFile(archive) as z:
+        for info in z.infolist():
+            name = PurePosixPath(info.filename)
+            if name.is_absolute() or ".." in name.parts:
+                raise SystemExit(f"unsafe path in archive: {info.filename}")
+            if info.is_dir() or not name.parts or name.parts[0] != ARCHIVE_ROOT:
+                continue
+            rel = PurePosixPath(*name.parts[1:])
+            if not wanted(rel):
+                continue
+            mode = info.external_attr >> 16
+            if stat.S_ISLNK(mode):
+                raise SystemExit(f"unexpected symlink in archive: {info.filename}")
+            out = tree.joinpath(*rel.parts)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(info) as src, out.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+            out.chmod(stat.S_IMODE(mode) or 0o644)
+    for sub in ("bin", "lib", "share/postgresql"):
         if not (tree / sub).is_dir():
             raise SystemExit(f"archive has no {sub}/ directory")
-    return tree
+    missing = [b for b in KEEP_BINS if not (tree / "bin" / b).is_file()]
+    if missing:
+        raise SystemExit(f"archive lacks {missing}")
+
+
+def prune_unlinked_libs(tree: Path) -> list[Path]:
+    """Delete top-level lib/*.dylib that no kept binary or module links (transitively)."""
+    lib = tree / "lib"
+    todo = [p for p in (tree / "bin").iterdir()] + sorted((lib / "postgresql").glob("*.dylib"))
+    needed: set[str] = set()
+    while todo:
+        for ref in linked(todo.pop()):
+            if ref.startswith(("@rpath/", "@loader_path/", "@executable_path/")):
+                name = ref.rsplit("/", 1)[1]
+                if name not in needed and (lib / name).is_file():
+                    needed.add(name)
+                    todo.append(lib / name)
+    pruned = [p for p in sorted(lib.glob("*.dylib")) if p.name not in needed]
+    for p in pruned:
+        p.unlink()
+    return pruned
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -116,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        archive = work / "postgres.jar"
+        archive = work / "postgres.zip"
         print(f"downloading Postgres {lock['version']} from {lock['url']}")
         with urllib.request.urlopen(lock["url"]) as resp, archive.open("wb") as f:
             shutil.copyfileobj(resp, f)
@@ -125,9 +166,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"sha256 mismatch: expected {lock['sha256']}, got {digest}", file=sys.stderr)
             return 1
         print("sha256: ok")
-        tree = unpack(archive, work)
-        pruned = prune_language_modules(tree)
-        print(f"pruned {len(pruned)} PL/Perl, PL/Python and PL/Tcl files")
+        tree = work / "tree"
+        extract(archive, tree)
+        pruned = prune_unlinked_libs(tree)
+        print(f"kept {', '.join(KEEP_BINS)}; dropped {len(pruned)} unlinked libraries")
         problems = check_relocatable(tree)
         if problems:
             print("not relocatable:", file=sys.stderr)
