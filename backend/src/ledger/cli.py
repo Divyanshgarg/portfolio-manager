@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 
 import typer
 
@@ -149,6 +150,34 @@ def desktop_run(
     from ledger.desktop.sidecar import main
 
     raise typer.Exit(code=main(parent_pid))
+
+
+@desktop_app.command("import-dump")
+def desktop_import_dump(
+    file: Path = typer.Argument(..., help="A `pg_dump -Fc` of an existing ledger database"),
+) -> None:
+    """Move an existing ledger into the app, once. Run it with Ledger closed.
+
+    Refused if the app already holds any data; nothing is merged or synced.
+    """
+    from ledger.desktop import importer
+    from ledger.desktop.paths import app_paths
+    from ledger.desktop.postgres import AlreadyRunning
+
+    try:
+        summary = importer.import_dump(app_paths(), file)
+    except importer.NotEmpty:
+        typer.echo("The app already has data; import refused.", err=True)
+        raise typer.Exit(code=1) from None
+    except AlreadyRunning:
+        typer.echo("Close Ledger first.", err=True)
+        raise typer.Exit(code=1) from None
+    except importer.ImportFailed as e:
+        typer.echo(f"Import failed: {e}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(
+        f"imported transactions={summary.transactions} valuation_rows={summary.valuation_rows}"
+    )
 
 
 if __name__ == "__main__":

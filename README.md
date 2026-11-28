@@ -289,6 +289,33 @@ row stays in the list, linked to its reversal.
 fields each price source needs (the ISIN, the AMFI scheme code, the index
 name).
 
+### Moving your data into the app
+
+The Mac app keeps its own private database; it does not read the Docker one.
+To carry your existing ledger over, once:
+
+1. With the Docker Postgres up (`make dev` starts it), dump the dev database from the repo folder:
+
+   ```bash
+   docker compose exec -T db pg_dump -U ledger -Fc ledger > ledger.dump
+   ```
+
+2. Quit Ledger (the import refuses with "Close Ledger first." while it is open),
+   then import the dump:
+
+   ```bash
+   /Applications/Ledger.app/Contents/MacOS/ledger-desktop desktop import-dump ledger.dump
+   ```
+
+It prints how many transactions came over and how many daily valuation rows it
+rebuilt. The dump is restored as is, upgraded to the app's schema if it is
+older, and the valuation series is rebuilt, the same as `ledger valuations rebuild`.
+
+This is a one-time move, not a sync. If the app already holds any account,
+instrument or transaction, the import is refused and nothing changes. If the
+dump will not restore, the app's database is left empty, so its next launch is a
+clean first run. Your dump file and the Docker database are never modified.
+
 ---
 
 ## Running the tests

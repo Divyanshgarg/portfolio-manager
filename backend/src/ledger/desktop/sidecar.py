@@ -11,8 +11,8 @@ API + UI server on loopback. The shell reads exactly one line from stdout:
 and after any `error` line the process exits with code 3. Everything else goes
 to logs/api.log (and Postgres's own output to logs/postgres.log).
 
-Single instance: an flock on `<root>/sidecar.lock`, held for the process's life
-(the kernel drops it if the process dies). Only a held lock means "already
+Single instance: an flock on `<root>/sidecar.lock` (ledger.desktop.instance), held
+for the process's life (the kernel drops it if the process dies). Only a held lock means "already
 running". With the lock, any live postmaster on the data directory is an orphan
 of a killed sidecar and is stopped before launch; after that, every postmaster on
 it was started by this process, so stopping it never kills another instance's
@@ -21,11 +21,9 @@ database.
 
 from __future__ import annotations
 
-import fcntl
 import logging
 import os
 import signal
-import subprocess
 import sys
 import threading
 import time
@@ -37,9 +35,10 @@ from typing import TextIO
 
 from ledger.desktop.backups import DAILY_KEEP, BackupFailed, daily_backup, prune
 from ledger.desktop.migrate import MigrationFailed, current_revision, upgrade_safely
+from ledger.desktop.instance import LOCK_NAME, acquire_instance_lock, app_cluster, recover_postmaster
 from ledger.desktop.paths import AppPaths, app_paths, resource_dir
 from ledger.desktop.ports import free_loopback_port
-from ledger.desktop.postgres import AlreadyRunning, PostgresCluster, PostgresError
+from ledger.desktop.postgres import PostgresCluster, PostgresError
 from ledger.desktop.settings import database_url, load_or_create_settings
 
 EXIT_ERROR = 3
@@ -85,19 +84,17 @@ def run_sidecar(paths: AppPaths, parent_pid: int | None, out: TextIO) -> int:
         _emit(out, f"error {kind} {_one_line(message)}")
         return EXIT_ERROR
 
-    lock = _acquire_instance_lock(paths.root / "sidecar.lock")
+    lock = acquire_instance_lock(paths.root)
     if lock is None:
-        log.warning("another sidecar holds %s", paths.root / "sidecar.lock")
+        log.warning("another process holds %s", paths.root / LOCK_NAME)
         return fail("already-running", "Ledger is already running")
 
-    cluster = PostgresCluster(
-        resource_dir() / "postgres" / "bin", paths.pgdata, paths.logs / "postgres.log"
-    )
+    cluster = app_cluster(paths)
     server = thread = None
     pg_started = False
     try:
         settings = load_or_create_settings(paths)
-        _recover_postmaster(cluster)
+        recover_postmaster(cluster)
 
         if not cluster.is_initialized():
             log.info("initialising a new cluster in %s", paths.pgdata)
@@ -162,51 +159,6 @@ def run_sidecar(paths: AppPaths, parent_pid: int | None, out: TextIO) -> int:
         return fail("startup", _clip(_one_line(str(e)) or type(e).__name__))
     finally:
         os.close(lock)
-
-
-def _recover_postmaster(cluster: PostgresCluster) -> None:
-    """Clear the data dir for this launch: a stale pid file, or an orphaned postmaster.
-
-    Called with sidecar.lock held, so no other sidecar is alive: a live postmaster
-    on the data dir is an orphan of a previous sidecar that was killed (R12).
-    """
-    try:
-        cluster.recover_stale_pid()
-        return
-    except AlreadyRunning as e:
-        pid = _pid_file_pid(cluster)
-        if pid is None or not _is_postgres(pid):
-            # The PID was reused by an unrelated process after a crash or reboot.
-            log.warning("%s, but it is not postgres; removing the stale pid file", e)
-            (cluster.data_dir / "postmaster.pid").unlink(missing_ok=True)
-            return
-        log.warning("stopping an orphaned postmaster (PID %d) left by a previous sidecar", pid)
-    try:
-        cluster.stop()  # pg_ctl stop -m fast, waits 10 s
-    except PostgresError as e:
-        log.warning("fast shutdown of the orphan failed (%s); trying immediate", e)
-        cluster._run("pg_ctl", "-D", str(cluster.data_dir), "-w", "-t", "10",
-                     "stop", "-m", "immediate", timeout=30)
-    cluster.recover_stale_pid()  # raises AlreadyRunning if it is somehow still alive
-
-
-def _pid_file_pid(cluster: PostgresCluster) -> int | None:
-    try:
-        return int((cluster.data_dir / "postmaster.pid").read_text().splitlines()[0])
-    except (OSError, ValueError, IndexError):
-        return None
-
-
-def _is_postgres(pid: int) -> bool:
-    """Whether PID runs a postgres binary (unknown → True: err towards stopping via pg_ctl)."""
-    try:
-        result = subprocess.run(["ps", "-p", str(pid), "-o", "comm="],
-                                capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return True
-    if result.returncode != 0:
-        return True
-    return Path(result.stdout.strip()).name == "postgres"
 
 
 def _stop_cluster(cluster: PostgresCluster) -> None:
@@ -324,16 +276,6 @@ def _pid_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
-
-
-def _acquire_instance_lock(path: Path) -> int | None:
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        os.close(fd)
-        return None
-    return fd
 
 
 def _configure_logging(logs: Path) -> None:
