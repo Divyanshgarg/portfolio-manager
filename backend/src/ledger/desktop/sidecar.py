@@ -11,6 +11,11 @@ API + UI server on loopback. The shell reads exactly one line from stdout:
 and after any `error` line the process exits with code 3. Everything else goes
 to logs/api.log (and Postgres's own output to logs/postgres.log).
 
+A stop request (SIGTERM/SIGINT, or the parent's death) is honoured between
+startup phases too: Postgres is stopped and the process exits 0 with no
+protocol line. After `ready`, if the API server dies on its own, Postgres is
+stopped and the process exits 1.
+
 Single instance: an flock on `<root>/sidecar.lock` (ledger.desktop.instance), held
 for the process's life (the kernel drops it if the process dies). Only a held lock means "already
 running". With the lock, any live postmaster on the data directory is an orphan
@@ -35,16 +40,26 @@ from typing import TextIO
 
 from ledger.desktop.backups import DAILY_KEEP, BackupFailed, daily_backup, prune
 from ledger.desktop.migrate import MigrationFailed, current_revision, upgrade_safely
-from ledger.desktop.instance import LOCK_NAME, acquire_instance_lock, app_cluster, recover_postmaster
+from ledger.desktop.instance import (
+    IMPORT_MARKER,
+    LOCK_NAME,
+    acquire_instance_lock,
+    app_cluster,
+    recover_postmaster,
+)
 from ledger.desktop.paths import AppPaths, app_paths, resource_dir
 from ledger.desktop.ports import free_loopback_port
 from ledger.desktop.postgres import PostgresCluster, PostgresError
 from ledger.desktop.settings import database_url, load_or_create_settings
 
 EXIT_ERROR = 3
+EXIT_SERVER_DIED = 1
 HEALTH_TIMEOUT = 20.0  # seconds for the API to answer /api/health
 PARENT_CHECK_INTERVAL = 1.0  # seconds
-SERVER_JOIN_TIMEOUT = 15.0
+# Shutdown bound: uvicorn waits GRACEFUL_SHUTDOWN for open requests, the join
+# allows a second more, then pg_ctl stop -m fast. The shell waits 30 s.
+GRACEFUL_SHUTDOWN = 3  # seconds uvicorn lets in-flight requests finish
+SERVER_JOIN_TIMEOUT = 4.0
 LOG_TAIL_LINES = 20
 _MAX_MESSAGE = 500  # characters of an error line's message; the full text is logged
 
@@ -56,6 +71,28 @@ _stop = threading.Event()
 def request_stop() -> None:
     """Ask a running sidecar to shut down (the SIGTERM/SIGINT handler calls this)."""
     _stop.set()
+
+
+class _StopDuringStartup(Exception):
+    """A stop was requested (or the parent died) before `ready`."""
+
+
+class _Parent:
+    """Watches --parent-pid. A child of the shell is reparented (to launchd) when
+    the shell dies; the liveness check also covers a pid that isn't our parent."""
+
+    def __init__(self, pid: int | None) -> None:
+        self.pid = pid
+        self.is_child = pid is not None and os.getppid() == pid
+
+    def gone(self) -> str | None:
+        if self.pid is None:
+            return None
+        if self.is_child and os.getppid() != self.pid:
+            return f"parent {self.pid} exited (reparented to {os.getppid()})"
+        if not _pid_alive(self.pid):
+            return f"parent {self.pid} exited"
+        return None
 
 
 def main(parent_pid: int | None) -> int:
@@ -75,7 +112,8 @@ def main(parent_pid: int | None) -> int:
 def run_sidecar(paths: AppPaths, parent_pid: int | None, out: TextIO) -> int:
     """Start everything, print one protocol line, serve until told to stop.
 
-    Returns the exit code: 0 after a clean shutdown, EXIT_ERROR after an error line.
+    Returns the exit code: 0 after a clean shutdown (or a stop before `ready`),
+    EXIT_ERROR after an error line, EXIT_SERVER_DIED if the API server died after `ready`.
     """
     _configure_logging(paths.logs)
     log.info("sidecar starting (pid %d, parent %s, home %s)", os.getpid(), parent_pid, paths.root)
@@ -88,6 +126,18 @@ def run_sidecar(paths: AppPaths, parent_pid: int | None, out: TextIO) -> int:
     if lock is None:
         log.warning("another process holds %s", paths.root / LOCK_NAME)
         return fail("already-running", "Ledger is already running")
+    if (paths.root / IMPORT_MARKER).exists():
+        os.close(lock)
+        log.error("%s exists: an import was cut short", paths.root / IMPORT_MARKER)
+        return fail("startup", "An earlier import did not finish; run import-dump again")
+
+    parent = _Parent(parent_pid)
+
+    def check_stop() -> None:
+        """Between startup phases: give up if asked to stop or orphaned."""
+        reason = "stop requested" if _stop.is_set() else parent.gone()
+        if reason is not None:
+            raise _StopDuringStartup(reason)
 
     cluster = app_cluster(paths)
     server = thread = None
@@ -95,10 +145,12 @@ def run_sidecar(paths: AppPaths, parent_pid: int | None, out: TextIO) -> int:
     try:
         settings = load_or_create_settings(paths)
         recover_postmaster(cluster)
+        check_stop()
 
         if not cluster.is_initialized():
             log.info("initialising a new cluster in %s", paths.pgdata)
             cluster.init(settings.db_user, settings.db_password)
+            check_stop()
 
         pg_port = free_loopback_port()
         try:
@@ -112,6 +164,7 @@ def run_sidecar(paths: AppPaths, parent_pid: int | None, out: TextIO) -> int:
             pg_started = False
             return fail("startup", f"Postgres did not start: {_fatal_line(tail) or e}")
         log.info("Postgres listening on 127.0.0.1:%d", pg_port)
+        check_stop()
 
         cluster.ensure_database(settings.db_user, settings.db_password, pg_port, settings.db_name)
         url = database_url(settings, pg_port)
@@ -119,6 +172,7 @@ def run_sidecar(paths: AppPaths, parent_pid: int | None, out: TextIO) -> int:
 
         if current_revision(url) is not None:
             _daily_backup(cluster.pg_dump_path, url, paths.backups)
+        check_stop()
 
         try:
             backup = upgrade_safely(url, cluster.pg_dump_path, paths.backups)
@@ -130,24 +184,34 @@ def run_sidecar(paths: AppPaths, parent_pid: int | None, out: TextIO) -> int:
             return fail("migration", f"{_clip(_one_line(str(e)))} backup={backup or 'none'}")
         if backup is not None:
             log.info("schema upgraded; backed up first to %s", backup)
+        check_stop()
 
         # Imported only now: ledger.api pulls in the routers and services.
         from ledger.api.app import create_app
 
         app = create_app(api_prefix="/api", static_dir=resource_dir() / "frontend" / "dist")
         server, thread, port = _start_server(app)
-        _wait_healthy(port, thread)
+        _wait_healthy(port, thread, check_stop)
+        # Before `ready`, so the UI's first refresh-status already says running.
+        _start_launch_refresh()
         _emit(out, f"ready {port}")
         log.info("ready on http://127.0.0.1:%d/", port)
 
-        _start_launch_refresh()
-
-        reason = _wait_for_stop(parent_pid)
-        log.info("shutting down: %s", reason)
+        reason = _wait_for_stop(parent, thread)
+        server_died = not thread.is_alive()
+        log.log(logging.ERROR if server_died else logging.INFO, "shutting down: %s", reason)
         _stop_server(server, thread)
         server = thread = None
         cluster.stop()
         pg_started = False
+        log.info("sidecar stopped")
+        return EXIT_SERVER_DIED if server_died else 0
+    except _StopDuringStartup as e:
+        log.info("shutting down during startup: %s", e)
+        if server is not None:
+            _stop_server(server, thread)
+        if pg_started:
+            _stop_cluster(cluster)
         log.info("sidecar stopped")
         return 0
     except Exception as e:
@@ -221,6 +285,7 @@ def _start_server(app):
         port=port,
         log_config=None,  # uvicorn's loggers propagate to the api.log handler
         lifespan="on",
+        timeout_graceful_shutdown=GRACEFUL_SHUTDOWN,
     )
     server = Server(config)
     thread = threading.Thread(target=server.run, name="uvicorn", daemon=True)
@@ -228,12 +293,13 @@ def _start_server(app):
     return server, thread, port
 
 
-def _wait_healthy(port: int, thread: threading.Thread) -> None:
+def _wait_healthy(port: int, thread: threading.Thread, check_stop) -> None:
     import httpx
 
     url = f"http://127.0.0.1:{port}/api/health"
     deadline = time.monotonic() + HEALTH_TIMEOUT
     while time.monotonic() < deadline:
+        check_stop()
         if not thread.is_alive():
             raise RuntimeError(f"the API server on port {port} exited during startup")
         try:
@@ -249,20 +315,17 @@ def _stop_server(server, thread: threading.Thread) -> None:
     server.should_exit = True
     thread.join(SERVER_JOIN_TIMEOUT)
     if thread.is_alive():
-        log.warning("API server did not stop within %.0f s", SERVER_JOIN_TIMEOUT)
+        log.warning("API server did not stop within %.0f s; forcing it", SERVER_JOIN_TIMEOUT)
+        server.force_exit = True
+        thread.join(1.0)  # a daemon thread: it cannot hold the process open anyway
 
 
-def _wait_for_stop(parent_pid: int | None) -> str:
-    # A child of the shell is reparented (to launchd) when the shell dies; the
-    # liveness check also covers a --parent-pid that isn't our direct parent.
-    is_child = parent_pid is not None and os.getppid() == parent_pid
+def _wait_for_stop(parent: _Parent, thread: threading.Thread) -> str:
     while not _stop.wait(PARENT_CHECK_INTERVAL):
-        if parent_pid is None:
-            continue
-        if is_child and os.getppid() != parent_pid:
-            return f"parent {parent_pid} exited (reparented to {os.getppid()})"
-        if not _pid_alive(parent_pid):
-            return f"parent {parent_pid} exited"
+        if not thread.is_alive():
+            return "the API server exited on its own"
+        if (reason := parent.gone()) is not None:
+            return reason
     return "stop requested"
 
 

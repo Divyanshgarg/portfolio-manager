@@ -8,6 +8,7 @@ initdb reads it from a 0600 file that is deleted straight after.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -49,7 +50,15 @@ class PostgresCluster:
         return (self.data_dir / "PG_VERSION").exists()
 
     def init(self, user: str, password: str) -> None:
+        """initdb into a staging dir beside the data dir, renamed into place once complete.
+
+        initdb writes PG_VERSION early, so a run cut short in place would leave a
+        half-made cluster that is_initialized() trusts. Staged, the data dir only
+        ever appears whole; a staging dir left by a killed run is discarded.
+        """
         self.data_dir.parent.mkdir(parents=True, exist_ok=True)
+        staging = self.data_dir.with_name(self.data_dir.name + ".initdb")
+        shutil.rmtree(staging, ignore_errors=True)
         # mkstemp creates the file 0600; it sits beside the data dir, never inside it
         # (initdb wants an empty or absent data dir).
         fd, pwfile = tempfile.mkstemp(prefix=".pwfile-", dir=self.data_dir.parent)
@@ -58,7 +67,7 @@ class PostgresCluster:
                 f.write(password)
             self._run(
                 "initdb",
-                "-D", str(self.data_dir),
+                "-D", str(staging),
                 "-U", user,
                 "--auth=scram-sha-256",
                 f"--pwfile={pwfile}",
@@ -66,8 +75,14 @@ class PostgresCluster:
                 "--locale=C",
                 timeout=300,
             )
+            try:
+                os.rename(staging, self.data_dir)  # replaces an absent or empty data dir
+            except OSError as e:
+                raise PostgresError(f"could not move the new cluster into {self.data_dir}: {e}") \
+                    from e
         finally:
             os.unlink(pwfile)
+            shutil.rmtree(staging, ignore_errors=True)
 
     def recover_stale_pid(self) -> bool:
         """Remove postmaster.pid left by a crash. Raises AlreadyRunning if its PID is alive."""

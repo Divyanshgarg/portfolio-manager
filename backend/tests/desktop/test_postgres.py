@@ -114,3 +114,33 @@ def test_bundled_client_tools_exist_and_are_16(pg_bin, tmp_path, tool):
     assert path.is_file()
     out = subprocess.run([str(path), "--version"], capture_output=True, text=True, check=True)
     assert "(PostgreSQL) 16." in out.stdout
+
+
+def test_a_cut_short_init_leaves_no_cluster_behind(cluster, monkeypatch):
+    """initdb runs in a staging dir; until it completes, the data dir never appears."""
+    import ledger.desktop.postgres as pg
+    from ledger.desktop.postgres import PostgresError
+
+    real_run = PostgresCluster._run
+
+    def initdb_then_fail(self, tool, *args, timeout):
+        real_run(self, tool, *args, timeout=timeout)
+        raise PostgresError("initdb exited 1: cut short")
+
+    monkeypatch.setattr(pg.PostgresCluster, "_run", initdb_then_fail)
+    with pytest.raises(PostgresError):
+        cluster.init("ledger", "pw")
+    monkeypatch.undo()
+    assert not cluster.is_initialized()
+    assert not cluster.data_dir.with_name("pgdata.initdb").exists()
+    cluster.init("ledger", "pw")  # the next attempt starts clean
+    assert cluster.is_initialized()
+
+
+def test_init_discards_a_staging_dir_left_by_a_killed_run(cluster):
+    staging = cluster.data_dir.with_name("pgdata.initdb")
+    staging.mkdir(parents=True)
+    (staging / "PG_VERSION").write_text("16\n")
+    cluster.init("ledger", "pw")
+    assert cluster.is_initialized()
+    assert not staging.exists()

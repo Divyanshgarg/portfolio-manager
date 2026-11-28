@@ -136,6 +136,8 @@ def test_launch_with_no_prices_runs_the_refresh_and_reports_it(home):
     s = home.launch()
     port = s.ready_port()
     status_url = f"http://127.0.0.1:{port}/api/prices/refresh-status"
+    first = httpx.get(status_url).json()  # the UI's first poll already sees it
+    assert first["running"] or first["last_report"] is not None, first
     deadline = time.monotonic() + 15
     while (body := httpx.get(status_url).json())["last_report"] is None:
         assert time.monotonic() < deadline, f"no launch refresh report: {body}"
@@ -293,3 +295,99 @@ def _stamp_revision(home: Home, pg_bin: Path, revision: str) -> None:
             conn.execute("UPDATE alembic_version SET version_num = %s", (revision,))
     finally:
         cluster.stop()
+
+
+def _wait_for_log(home: Home, text: str, timeout: float = 30) -> None:
+    log = home / "logs" / "api.log"
+    deadline = time.monotonic() + timeout
+    while not (log.exists() and text in log.read_text()):
+        assert time.monotonic() < deadline, f"{text!r} never appeared in {log}"
+        time.sleep(0.01)
+
+
+def test_sigterm_during_startup_stops_without_ready(home):
+    """Asked to quit mid-startup (here: during the first launch's initdb), it stops
+    Postgres and exits 0 without a protocol line; the next launch is a clean one."""
+    s = home.launch()
+    _wait_for_log(home, "initialising a new cluster")  # signal handlers are installed
+    s.proc.send_signal(signal.SIGTERM)
+    assert s.proc.wait(30) == 0
+    assert s.next_line(5) is None  # no `ready`, no `error`
+    assert not postmaster_pid(home).exists()
+    assert not _postmasters(home)
+    assert not (home / "pgdata.initdb").exists()
+    assert "shutting down during startup: stop requested" in (home / "logs" / "api.log").read_text()
+
+    again = home.launch()
+    again.ready_port()
+    assert again.stop() == 0
+
+
+def test_a_dead_parent_stops_startup_before_ready(home):
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait(10)
+    s = home.launch("--parent-pid", str(gone.pid))
+    assert s.proc.wait(30) == 0
+    assert s.next_line(5) is None
+    assert not postmaster_pid(home).exists()
+    assert f"parent {gone.pid} exited" in (home / "logs" / "api.log").read_text()
+
+
+def test_sigterm_with_a_slow_request_in_flight_stops_within_budget(home):
+    """A request stuck on a lock must not hold shutdown past the shell's patience."""
+    s = home.launch()
+    port = s.ready_port()
+    locker = psycopg.connect(_libpq_kwargs(home))
+    watcher = psycopg.connect(_libpq_kwargs(home), autocommit=True)
+    try:
+        locker.execute("LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE")  # held, uncommitted
+        result: list[object] = []
+
+        def slow_get() -> None:
+            try:
+                result.append(httpx.get(f"http://127.0.0.1:{port}/api/accounts", timeout=60))
+            except httpx.HTTPError as e:
+                result.append(e)
+
+        threading.Thread(target=slow_get, daemon=True).start()
+        deadline = time.monotonic() + 15
+        while not watcher.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+        ).fetchone()[0]:
+            assert time.monotonic() < deadline, "the request never blocked on the lock"
+            time.sleep(0.05)
+
+        started = time.monotonic()
+        s.proc.send_signal(signal.SIGTERM)
+        assert s.proc.wait(20) == 0
+        assert time.monotonic() - started < 10  # the old shell's 10 s; it now waits 30
+        assert not postmaster_pid(home).exists()
+        assert not _postmasters(home)
+    finally:
+        for conn in (locker, watcher):
+            try:
+                conn.close()
+            except psycopg.Error:
+                pass
+
+
+def test_import_marker_blocks_startup(home):
+    (home.root).mkdir(parents=True, exist_ok=True)
+    (home / "import-in-progress").touch()
+    s = home.launch()
+    assert s.next_line() == (
+        "error startup An earlier import did not finish; run import-dump again"
+    )
+    assert s.proc.wait(20) == 3
+    assert not (home / "pgdata").exists()
+
+
+def test_wait_for_stop_returns_when_the_server_thread_dies():
+    from ledger.desktop.sidecar import _Parent, _wait_for_stop
+
+    dead = threading.Thread(target=lambda: None)
+    dead.start()
+    dead.join()
+    started = time.monotonic()
+    assert _wait_for_stop(_Parent(None), dead) == "the API server exited on its own"
+    assert time.monotonic() - started < 5

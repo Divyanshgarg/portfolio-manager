@@ -24,8 +24,11 @@ use tauri_plugin_opener::OpenerExt;
 /// How long the sidecar has to print `ready` (R13: first launch after install
 /// measured up to 29 s while macOS scans the new binaries).
 const READY_TIMEOUT: Duration = Duration::from_secs(60);
-/// How long the sidecar has to exit after SIGTERM before it is killed.
-const STOP_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long the sidecar has to exit after SIGTERM before it is killed. Its own
+/// worst case: about 5 s for the API server to drop open requests, up to 10 s
+/// for pg_ctl's fast stop (usually under a second), or a startup phase in
+/// progress (initdb, a backup) running to its end before it notices.
+const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 const MAIN_WINDOW: &str = "main";
 
 /// What the local page shows. Serialised for the `status` command.
