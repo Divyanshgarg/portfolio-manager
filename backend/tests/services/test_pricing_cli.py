@@ -2,6 +2,7 @@ from datetime import date
 from types import SimpleNamespace
 from decimal import Decimal
 
+import click
 from typer.testing import CliRunner
 
 from ledger import cli
@@ -56,7 +57,7 @@ def test_prices_backfill_refuses_a_reversed_range(seeded, monkeypatch):
 
     assert result.exit_code != 0
     assert "Traceback" not in result.output
-    assert "--from" in result.output
+    assert "--from" in click.unstyle(result.output)  # CI forces colour
 
 
 def test_prices_fetch_reports_no_price_found_when_nse_answers_without_it(seeded, monkeypatch):

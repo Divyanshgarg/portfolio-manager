@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
+import click
 from sqlalchemy import select
 from typer.testing import CliRunner
 
@@ -244,7 +245,7 @@ def test_valuations_rebuild_refuses_a_reversed_range(seeded):
 
     assert result.exit_code != 0
     assert "Traceback" not in result.output
-    assert "--from" in result.output
+    assert "--from" in click.unstyle(result.output)  # CI forces colour
 
 
 
