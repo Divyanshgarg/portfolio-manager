@@ -1664,7 +1664,7 @@
     },
     "/prices/fetch": {
       "post": {
-        "description": "Fetch today's prices, as `ledger prices fetch` does, then refresh the series.\n\nA source that fails is reported in the body with a 200: the prices that\ndid arrive are stored. The fetch commits day by day (Phase 2a), so the\nrebuild that follows commits on its own.",
+        "description": "Fetch today's prices, as `ledger prices fetch` does, then refresh the series.\n\nA source that fails is reported in the body with a 200: the prices that\ndid arrive are stored. The fetch commits day by day (Phase 2a), so the\nrebuild that follows commits on its own. An oversell found while\nrebuilding is reported in failures.",
         "operationId": "fetch_prices_prices_fetch_post",
         "responses": {
           "200": {

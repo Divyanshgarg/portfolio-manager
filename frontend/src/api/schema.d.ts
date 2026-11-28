@@ -190,7 +190,8 @@ export interface paths {
          *
          *     A source that fails is reported in the body with a 200: the prices that
          *     did arrive are stored. The fetch commits day by day (Phase 2a), so the
-         *     rebuild that follows commits on its own.
+         *     rebuild that follows commits on its own. An oversell found while
+         *     rebuilding is reported in failures.
          */
         post: operations["fetch_prices_prices_fetch_post"];
         delete?: never;

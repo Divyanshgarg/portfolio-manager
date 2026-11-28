@@ -3,14 +3,18 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from fastapi import Depends
 from fastapi.testclient import TestClient
 
 from ledger.api.app import create_app
+from ledger.api.deps import get_price_service, get_session
 from ledger.api.routers import positions as positions_router
 from ledger.domain.enums import TxnType
+from ledger.domain.fifo import InsufficientQuantity
 from ledger.models import Instrument
 from ledger.repositories.prices import PriceRepository
 from ledger.services.ledger_service import LedgerService
+from ledger.services.pricing import FetchReport
 from ledger.services.valuation import ValuationService
 
 THURSDAY, FRIDAY = date(2026, 9, 17), date(2026, 9, 18)
@@ -205,3 +209,35 @@ def test_valuation_points_carry_stale_and_adjusted_counts(market, client):
     # Both holdings last priced on the 18th: more than five days old by the 24th.
     assert points["2026-09-24"]["stale"] == 2
     assert points["2026-09-24"]["adjusted"] == 0
+
+
+class StubPriceService:
+    """Stores one price the way the real service would, with no network."""
+
+    def __init__(self, session):
+        self.session = session
+
+    def fetch_latest(self):
+        PriceRepository(self.session).upsert("INFY", THURSDAY, Decimal("1040.00"), "nse-udiff")
+        self.session.commit()
+        return FetchReport(prices_written=1, days_ok=1, earliest_price_date=THURSDAY)
+
+
+@pytest.fixture
+def seeded_prices(client):
+    def override(session=Depends(get_session)):
+        return StubPriceService(session)
+    client.app.dependency_overrides[get_price_service] = override
+
+
+def test_an_oversell_found_while_refreshing_is_reported(client, monkeypatch, seeded_prices):
+    def boom(self, start, today):
+        raise InsufficientQuantity("SELL of 10 INFY on 2026-12-01 exceeds the 5 held")
+    monkeypatch.setattr(ValuationService, "refresh_from", boom)
+
+    r = client.post("/prices/fetch")
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["prices_written"] > 0
+    assert "valuations: SELL of 10 INFY on 2026-12-01 exceeds the 5 held" in body["failures"]
