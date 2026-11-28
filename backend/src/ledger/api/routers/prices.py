@@ -7,6 +7,7 @@ from ledger.api.deps import date_window, get_price_service, get_session, get_tod
 from ledger.api.schemas import FetchReportOut, PriceOut
 from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.prices import PriceRepository
+from ledger.repositories.write_lock import lock_ledger_writes
 from ledger.services.pricing import PriceService
 from ledger.services.valuation import ValuationService
 
@@ -27,6 +28,7 @@ def fetch_prices(
     """
     report = svc.fetch_latest()
     if report.earliest_price_date is not None:
+        lock_ledger_writes(session)
         ValuationService(session).refresh_from(report.earliest_price_date, today)
         session.commit()
     return FetchReportOut.model_validate(report, from_attributes=True)

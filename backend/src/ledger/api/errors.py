@@ -1,9 +1,13 @@
 """Turn a database error that means "you lost a race" into a 409.
 
-Two writes that touch the same account and instrument rebuild the same
-valuation rows. The loser fails inside Postgres after its own work, with a
+Writes take a transaction-scoped advisory lock (repositories/write_lock.py), so
+this is a safety net rather than the main defence. A conflict is any two writes
+whose valuation rebuild ranges overlap, not just the same account and
+instrument. The loser fails inside Postgres after its own work, with a
 serialization failure, a deadlock, or a unique violation on the rebuilt rows.
 Its transaction is rolled back, so nothing was saved and retrying is safe.
+A racing duplicate external_ref gets this generic message; a retry gets the
+specific one.
 """
 
 from fastapi import FastAPI, Request

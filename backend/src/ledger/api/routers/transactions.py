@@ -10,6 +10,7 @@ from ledger.domain.fifo import InsufficientQuantity
 from ledger.repositories.accounts import AccountRepository
 from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.transactions import TransactionRepository
+from ledger.repositories.write_lock import lock_ledger_writes
 from ledger.services.ledger_service import (
     AlreadyReversed,
     DuplicateExternalRef,
@@ -56,6 +57,7 @@ def create_transaction(
     session: Session = Depends(get_session),
     today: date = Depends(get_today),
 ):
+    lock_ledger_writes(session)
     # Check the referenced rows exist before booking. Without this the insert
     # fails on a foreign key and surfaces as a 500, which reads as a server
     # fault rather than the client error it is.
@@ -127,6 +129,7 @@ def reverse_transaction(
     session: Session = Depends(get_session),
     today: date = Depends(get_today),
 ):
+    lock_ledger_writes(session)
     svc = LedgerService(session)
     try:
         mirror = svc.reverse(txn_id, reason=body.reason)
