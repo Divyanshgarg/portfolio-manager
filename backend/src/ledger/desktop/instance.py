@@ -19,6 +19,10 @@ from ledger.desktop.paths import AppPaths, resource_dir
 from ledger.desktop.postgres import AlreadyRunning, PostgresCluster, PostgresError
 
 LOCK_NAME = "sidecar.lock"
+# Written by import-dump before it restores and removed once the database is whole
+# or emptied again. While it exists the database may be half-filled: the sidecar
+# refuses to start, and the next import-dump empties the database and goes on.
+IMPORT_MARKER = "import-in-progress"
 
 log = logging.getLogger("ledger.desktop.instance")
 

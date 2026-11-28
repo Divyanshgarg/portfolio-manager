@@ -338,3 +338,93 @@ def test_a_postgres_that_will_not_start_is_reported(app, dump_of_seeded_db, monk
     with pytest.raises(ImportFailed, match="could not start server"):
         import_dump(app.paths, dump_of_seeded_db)
     assert not _postmaster_running(app)
+
+
+# --- interrupted imports ------------------------------------------------------
+
+
+def _public_tables(app: App) -> int:
+    return app.query("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")[0][0]
+
+
+def test_an_interrupted_restore_leaves_the_app_empty(app, dump_of_seeded_db, monkeypatch):
+    import ledger.desktop.importer as importer
+
+    real_restore = importer._restore
+
+    def restore_then_ctrl_c(*a, **k):
+        real_restore(*a, **k)  # the data is in, as far as a later step could see
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(importer, "_restore", restore_then_ctrl_c)
+    with pytest.raises(KeyboardInterrupt):
+        import_dump(app.paths, dump_of_seeded_db)
+    monkeypatch.undo()
+
+    assert not _postmaster_running(app)
+    assert _public_tables(app) == 0
+    assert not (app.paths.root / "import-in-progress").exists()  # emptied: nothing to finish
+    import_dump(app.paths, dump_of_seeded_db)  # a clean first run, not NotEmpty
+    assert app.count("transactions") > 0
+
+
+def test_a_killed_import_is_finished_by_the_next_one(app, dump_of_seeded_db):
+    """Killed before it could clean up: the marker stays, so the next import empties
+    the half-filled database instead of refusing it as not empty."""
+    import_dump(app.paths, dump_of_seeded_db)
+    expected = app.count("transactions")
+    (app.paths.root / "import-in-progress").touch()  # as a killed import leaves it
+
+    import_dump(app.paths, dump_of_seeded_db)
+
+    assert app.count("transactions") == expected  # replaced, not appended
+    assert not (app.paths.root / "import-in-progress").exists()
+    assert not _postmaster_running(app)
+
+
+def test_the_restore_is_one_transaction(app, dump_of_seeded_db, monkeypatch):
+    import ledger.desktop.importer as importer
+
+    seen: list[list[str]] = []
+    real_run = importer.subprocess.run
+
+    def spy(args, *a, **k):
+        seen.append([str(x) for x in args])
+        return real_run(args, *a, **k)
+
+    monkeypatch.setattr(importer.subprocess, "run", spy)
+    import_dump(app.paths, dump_of_seeded_db)
+    restore = next(args for args in seen if "pg_restore" in args[0])
+    assert "--single-transaction" in restore
+
+
+def test_a_stop_failure_does_not_mask_not_empty(app, dump_of_seeded_db, monkeypatch):
+    from ledger.desktop.postgres import PostgresError
+
+    import_dump(app.paths, dump_of_seeded_db)
+    real_stop = PostgresCluster.stop
+
+    def stop_then_fail(self):
+        real_stop(self)  # really stopped, so nothing is left running
+        raise PostgresError("pg_ctl exited 1: stop failed")
+
+    monkeypatch.setattr(PostgresCluster, "stop", stop_then_fail)
+    with pytest.raises(NotEmpty):
+        import_dump(app.paths, dump_of_seeded_db)
+    monkeypatch.undo()
+    assert not _postmaster_running(app)
+
+
+def test_a_stop_failure_does_not_fail_a_good_import(app, dump_of_seeded_db, monkeypatch):
+    from ledger.desktop.postgres import PostgresError
+
+    real_stop = PostgresCluster.stop
+
+    def stop_then_fail(self):
+        real_stop(self)
+        raise PostgresError("pg_ctl exited 1: stop failed")
+
+    monkeypatch.setattr(PostgresCluster, "stop", stop_then_fail)
+    summary = import_dump(app.paths, dump_of_seeded_db)
+    monkeypatch.undo()
+    assert summary.transactions == app.count("transactions") > 0

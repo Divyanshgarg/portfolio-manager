@@ -7,9 +7,12 @@ that already holds any account, instrument or transaction refuses the import.
 It runs with the app closed. It takes the same instance lock the app does and
 holds it throughout, so the app cannot start mid-import. It starts and stops the
 cluster itself; on a first run it sets the cluster up exactly as a first launch
-would. If the restore or the schema upgrade fails, the database is dropped and
-recreated empty, so the app's next launch is a clean first run. The dump file is
-only ever read.
+would. The restore runs in one transaction. If it, the schema upgrade or the
+rebuild fails or is interrupted, the database is dropped and recreated empty, so
+the app's next launch is a clean first run. An `import-in-progress` marker covers
+the case where even that cleanup never ran (the process was killed): the app
+refuses to start, and the next import-dump empties the database instead of
+refusing it as not empty. The dump file is only ever read.
 """
 
 from __future__ import annotations
@@ -25,7 +28,12 @@ from psycopg import sql
 from sqlalchemy import create_engine, pool, text
 from sqlalchemy.orm import Session
 
-from ledger.desktop.instance import acquire_instance_lock, app_cluster, recover_postmaster
+from ledger.desktop.instance import (
+    IMPORT_MARKER,
+    acquire_instance_lock,
+    app_cluster,
+    recover_postmaster,
+)
 from ledger.desktop.migrate import upgrade_safely
 from ledger.desktop.paths import AppPaths
 from ledger.desktop.ports import free_loopback_port
@@ -81,6 +89,7 @@ def _import_locked(paths: AppPaths, dump: Path) -> ImportSummary:
         log.info("initialising a new cluster in %s", paths.pgdata)
         cluster.init(settings.db_user, settings.db_password)
 
+    marker = paths.root / IMPORT_MARKER
     port = free_loopback_port()
     try:
         # Inside the try: pg_ctl can time out with a postmaster still coming up.
@@ -88,15 +97,19 @@ def _import_locked(paths: AppPaths, dump: Path) -> ImportSummary:
         cluster.ensure_database(settings.db_user, settings.db_password, port,
                                 settings.db_name)
         url = database_url(settings, port)
-        if _has_data(url):
+        if marker.exists():
+            log.warning("%s exists: an earlier import was cut short; emptying the database",
+                        marker)
+        elif _has_data(url):
             raise NotEmpty("the app already has data")
 
+        marker.touch()
         _recreate_database(settings, port)
         try:
             _restore(cluster.pg_restore_path, settings, port, dump)
             upgrade_safely(url, cluster.pg_dump_path, paths.backups)
             summary = _rebuild_valuations(url)
-        except Exception as e:
+        except BaseException as e:  # KeyboardInterrupt too: never leave it half-filled
             log.exception("import failed; leaving the database empty")
             message = " ".join(str(e).split()) or type(e).__name__
             try:
@@ -104,9 +117,17 @@ def _import_locked(paths: AppPaths, dump: Path) -> ImportSummary:
             except Exception as cleanup:
                 log.exception("could not empty the database after a failed import")
                 message += f" (and the database could not be emptied: {cleanup})"
+            else:
+                marker.unlink(missing_ok=True)
+            if not isinstance(e, Exception):
+                raise
             raise ImportFailed(message) from e
+        marker.unlink(missing_ok=True)
     finally:
-        cluster.stop()
+        try:
+            cluster.stop()
+        except Exception:  # must not replace the outcome (NotEmpty, ImportFailed, success)
+            log.exception("could not stop Postgres after the import")
     return summary
 
 
@@ -138,7 +159,8 @@ def _restore(pg_restore: Path, s: DesktopSettings, port: int, dump: Path) -> Non
     """pg_restore into the fresh database; the password travels in PGPASSWORD (R4)."""
     env = dict(os.environ, PGPASSWORD=s.db_password)
     args = [
-        str(pg_restore), "--no-owner", "--no-privileges", "--exit-on-error", "--no-password",
+        str(pg_restore), "--no-owner", "--no-privileges", "--exit-on-error",
+        "--single-transaction", "--no-password",
         "--host", "127.0.0.1", "--port", str(port), "--username", s.db_user,
         "--dbname", s.db_name, str(dump),
     ]
