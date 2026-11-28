@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/api/client";
 import { Dialog } from "../../src/components/Dialog";
@@ -30,6 +31,79 @@ describe("Dialog", () => {
   it("renders nothing when closed", () => {
     render(<Dialog title="X" open={false} onClose={() => {}}><p>body</p></Dialog>);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+function FocusHarness({ withControls = true }: { withControls?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open</button>
+      <Dialog title="T" open={open} onClose={() => setOpen(false)}>
+        {withControls && (<>
+          <input aria-label="A" />
+          <input aria-label="B" disabled />
+          <button>Save</button>
+        </>)}
+      </Dialog>
+    </>
+  );
+}
+
+async function openHarness(withControls = true) {
+  const user = userEvent.setup();
+  render(<FocusHarness withControls={withControls} />);
+  const opener = screen.getByRole("button", { name: "Open" });
+  await user.click(opener);
+  return { user, opener };
+}
+
+describe("Dialog focus", () => {
+  it("moves focus into the dialog when it opens", async () => {
+    await openHarness();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
+  });
+
+  it("wraps Tab from the last control to the first", async () => {
+    const { user } = await openHarness();
+    screen.getByRole("button", { name: "Save" }).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
+  });
+
+  it("wraps Shift+Tab from the first control to the last", async () => {
+    const { user } = await openHarness();
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save" }));
+  });
+
+  it("skips disabled controls", async () => {
+    const { user } = await openHarness();
+    screen.getByLabelText("A").focus();
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save" }));
+  });
+
+  it("returns focus to the opener on close", async () => {
+    const { user, opener } = await openHarness();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("returns focus to the opener when closed with the Close button", async () => {
+    const { user, opener } = await openHarness();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("keeps Tab inside when only the Close button exists", async () => {
+    const { user } = await openHarness(false);
+    const close = screen.getByRole("button", { name: "Close" });
+    await user.tab();
+    expect(document.activeElement).toBe(close);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(close);
   });
 });
 
