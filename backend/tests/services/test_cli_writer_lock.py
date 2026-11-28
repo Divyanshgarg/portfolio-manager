@@ -1,7 +1,6 @@
 """The CLI rebuilds take the same writer lock as the API's write routes."""
 
 import threading
-import time
 
 from sqlalchemy import text
 from typer.testing import CliRunner

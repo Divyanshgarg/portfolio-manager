@@ -10,6 +10,7 @@ openapi:
 	cd frontend && npm run openapi
 
 test-backend:
+	.venv/bin/ruff check backend
 	.venv/bin/pytest
 
 test-frontend:
