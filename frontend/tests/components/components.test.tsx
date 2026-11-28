@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/api/client";
 import { Dialog } from "../../src/components/Dialog";
 import { SelectField, TextField } from "../../src/components/Field";
+import { RangeButtons } from "../../src/components/RangeButtons";
 import { ErrorState } from "../../src/components/States";
 
 describe("Dialog", () => {
@@ -109,6 +110,13 @@ describe("Dialog focus", () => {
     expect(document.activeElement).toBe(close);
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(close);
+  });
+});
+
+describe("RangeButtons", () => {
+  it("are 44px touch targets on a phone and compact from md up", () => {
+    render(<RangeButtons value="1Y" onChange={() => {}} />);
+    for (const b of screen.getAllByRole("button")) expect(b).toHaveClass("min-h-11", "min-w-11", "md:min-h-0", "md:min-w-0");
   });
 });
 

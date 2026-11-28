@@ -29,7 +29,7 @@ export function PriceChart({ instrumentId, transactions }: { instrumentId: strin
 
   return (
     <Card title="Price history">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-500">
           <span className="text-emerald-600">●</span> Buy <span className="ml-2 text-rose-600">●</span> Sell
         </p>
