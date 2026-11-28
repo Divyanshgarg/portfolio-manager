@@ -1,6 +1,7 @@
 # Exact versions CI installs (pip install -c constraints.txt -e '.[dev]').
 # Regenerate from a working .venv: .venv/bin/pip freeze --exclude-editable > constraints.txt
 alembic==1.20.0
+altgraph==0.17.5
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
@@ -15,6 +16,7 @@ httpx==0.28.1
 hypothesis==6.168.0
 idna==3.20
 iniconfig==2.3.0
+macholib==1.16.4
 Mako==1.4.1
 markdown-it-py==4.2.0
 MarkupSafe==3.0.3
@@ -27,12 +29,15 @@ pydantic==2.13.5
 pydantic-settings==2.15.0
 pydantic_core==2.46.5
 Pygments==2.21.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10
 pytest==9.1.1
 pytest-cov==7.1.0
 python-dotenv==1.2.3
 PyYAML==6.0.3
 rich==15.0.0
 ruff==0.16.8
+setuptools==84.2.1
 shellingham==1.5.4
 sortedcontainers==2.4.0
 SQLAlchemy==2.0.54
