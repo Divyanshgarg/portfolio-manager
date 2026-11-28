@@ -13,3 +13,7 @@ frontend/test-results/
 postgres/
 /build/
 /dist/
+
+# Tauri shell build output and generated schemas
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
