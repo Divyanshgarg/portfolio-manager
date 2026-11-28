@@ -53,6 +53,22 @@ In a second terminal, load the demo and its prices:
 docker compose down        # add -v to delete the database volume too
 ```
 
+### Build the Mac app
+
+```bash
+make app        # frontend, Postgres, the sidecar, its smoke test, then Ledger.app and a .dmg
+```
+
+`make app` runs `scripts/build_app.sh` and ends by printing the `.dmg` path, under
+`desktop/src-tauri/target/release/bundle/dmg/`. It needs Rust (`cargo`), the Tauri
+CLI (`cargo install tauri-cli --version '^2' --locked`), npm, and the virtualenv with
+the desktop extra: `.venv/bin/pip install -c constraints.txt -e '.[desktop]'`. The
+Postgres zip is downloaded once and kept in `build/postgres-cache/`. The build fails if
+the copy of the sidecar inside the app differs in any byte from `dist/ledger-desktop/`,
+or if EDB's signature on the bundled `postgres` no longer verifies. Pushing a `v*` tag
+whose version matches `tauri.conf.json` builds the same `.dmg` in CI and attaches it to
+a GitHub release; `docs/release-checklist.md` is what to check by hand first.
+
 ---
 
 ## What to look at
@@ -289,6 +305,62 @@ row stays in the list, linked to its reversal.
 fields each price source needs (the ISIN, the AMFI scheme code, the index
 name).
 
+### Installing the Mac app
+
+1. Download `Ledger_<version>_aarch64.dmg` from the GitHub release. It is for Apple
+   silicon Macs on macOS 13 or later.
+2. Open it and drag **Ledger** to **Applications**.
+3. The build is not signed with an Apple Developer ID, so macOS refuses a plain
+   double-click the first time ("Apple could not verify Ledger"). Either
+   right-click **Ledger** in Applications, choose **Open**, then **Open** again (on
+   macOS 15 and later: try to open it once, then **System Settings → Privacy &
+   Security → Open Anyway**); or run once in Terminal:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Ledger.app
+   ```
+
+   After that it opens normally. The first open after installing can take around
+   30 seconds while macOS checks the bundled programs. The window shows "Starting
+   Ledger…" meanwhile; only after 60 seconds does it say "Ledger is taking too long
+   to start", and it still opens if the start finishes later.
+
+The app runs its own private Postgres and serves the web app to its window, on
+127.0.0.1 only. Quitting the app (⌘Q or closing the window) stops both. Opening it a
+second time brings the existing window forward.
+
+**Where your data lives.** Everything is in `~/Library/Application Support/Ledger/`:
+`pgdata/` (the database), `backups/`, `logs/` (`api.log`, `postgres.log`) and
+`config.json` (the database password the app generated; keep it with `pgdata/`).
+Deleting or replacing the app leaves this folder alone, so a reinstall or an upgrade
+finds your data where it was. To start over from nothing, quit the app and delete the
+folder.
+
+**Backups.** The app backs up its database with `pg_dump` into `backups/`:
+
+- `daily-YYYY-MM-DD.dump` on the first launch of each day; the newest 7 are kept.
+- `pre-upgrade-<revision>.dump` just before a new version upgrades the database
+  schema, named after the schema it is leaving; the newest 3 are kept. If the upgrade
+  fails, the error the app shows names this file.
+
+Backups are never restored automatically. To restore one by hand, quit Ledger, move
+the current database aside, and import the backup into the now-empty app. The import
+restores it with the app's bundled `pg_restore`, upgrades it to the app's schema if it
+is older, and rebuilds the valuation series:
+
+```bash
+cd ~/Library/Application\ Support/Ledger
+mv pgdata pgdata.before-restore
+/Applications/Ledger.app/Contents/Resources/ledger-desktop/ledger-desktop \
+  desktop import-dump backups/daily-2026-11-28.dump
+```
+
+Once the app looks right, delete `pgdata.before-restore`. To undo instead, quit the
+app, delete `pgdata` and rename `pgdata.before-restore` back to `pgdata`.
+
+Your existing Docker ledger can be moved in the same way, once: see the next
+section.
+
 ### Moving your data into the app
 
 The Mac app keeps its own private database; it does not read the Docker one.
@@ -304,7 +376,7 @@ To carry your existing ledger over, once:
    then import the dump:
 
    ```bash
-   /Applications/Ledger.app/Contents/MacOS/ledger-desktop desktop import-dump ledger.dump
+   /Applications/Ledger.app/Contents/Resources/ledger-desktop/ledger-desktop desktop import-dump ledger.dump
    ```
 
 It prints how many transactions came over and how many daily valuation rows it
@@ -326,6 +398,7 @@ make test-backend   # just the backend (ruff, then .venv/bin/pytest)
 make test-frontend  # just the frontend lint, typecheck and unit tests
 make e2e            # Playwright against ledger_e2e
 make openapi        # regenerate the API snapshot and the frontend types
+make app            # build Ledger.app and the .dmg (see "Build the Mac app")
 ```
 
 The backend suite runs against its own `ledger_test` database, created on first run,
@@ -340,7 +413,13 @@ never touches `ledger`.
 
 CI (GitHub Actions, `.github/workflows/ci.yml`) runs the same three suites —
 backend, frontend and e2e — against a Postgres 16 service on every push and
-pull request.
+pull request. The desktop tests run there too, with the Ubuntu Postgres 16
+binaries (`LEDGER_PG_BIN`); the ones that need the bundled macOS Postgres or a
+built UI skip with the reason. A `v*` tag also runs the `release` job on a macOS
+runner: `make app`, then a GitHub release with the `.dmg`.
+
+The desktop tests use `postgres/bin` (from `scripts/fetch_postgres.py`) or
+`$LEDGER_PG_BIN`, and skip when neither has Postgres.
 
 Run `make openapi` after any API change. The frontend's request types are
 generated from the committed OpenAPI snapshot, and a backend test fails until
@@ -362,14 +441,20 @@ backend/src/ledger/
   pricing/       price-source adapters: NSE (equities and indices), AMFI, mfapi
   services/      booking, corrections, recompute, prices, valuation
   api/           FastAPI routers
+  desktop/       the Mac app's sidecar: private Postgres, backups, migrations, import
 docs/superpowers/
   specs/         the design this was built from
   plans/         the implementation plans
   design/        screen mockups
 frontend/        the web app: React, TypeScript, Vite
+desktop/
+  ledger-desktop.spec   PyInstaller build of the sidecar
+  src-tauri/            the Tauri shell (Ledger.app)
 scripts/
   seed_demo.py   the demo portfolio above
   dev.sh         what `make dev` runs
+  build_app.sh   what `make app` runs
+docs/release-checklist.md   what to check by hand before a release
 ```
 
 The `domain/` layer imports nothing but the standard library. That is what

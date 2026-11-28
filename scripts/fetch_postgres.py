@@ -16,7 +16,10 @@ PL/Perl, PL/Python and PL/Tcl modules, which load EDB's "language pack" from
 dropped. Finally `otool -L` checks every kept Mach-O file and the script exits 1
 if any links an absolute path outside /usr/lib and /System.
 
-Usage: python scripts/fetch_postgres.py [--dest postgres]
+Usage: python scripts/fetch_postgres.py [--dest postgres] [--cache-dir DIR]
+
+With --cache-dir the zip is kept in DIR and reused while its sha256 still matches the
+lock file, so repeated builds (and CI, which caches DIR) skip the download.
 """
 
 from __future__ import annotations
@@ -152,20 +155,32 @@ def prune_unlinked_libs(tree: Path) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dest", type=Path, default=REPO_ROOT / "postgres")
+    ap.add_argument("--cache-dir", type=Path, help="keep and reuse the downloaded zip here")
     args = ap.parse_args(argv)
     lock = json.loads(LOCK_FILE.read_text())
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         archive = work / "postgres.zip"
-        print(f"downloading Postgres {lock['version']} from {lock['url']}")
-        with urllib.request.urlopen(lock["url"]) as resp, archive.open("wb") as f:
-            shutil.copyfileobj(resp, f)
+        cached = args.cache_dir / PurePosixPath(lock["url"]).name if args.cache_dir else None
+        reused = bool(cached and cached.is_file() and sha256_of(cached) == lock["sha256"])
+        if reused:
+            print(f"using cached {cached}")
+            shutil.copyfile(cached, archive)
+        else:
+            print(f"downloading Postgres {lock['version']} from {lock['url']}")
+            with urllib.request.urlopen(lock["url"]) as resp, archive.open("wb") as f:
+                shutil.copyfileobj(resp, f)
         digest = sha256_of(archive)
         if digest != lock["sha256"]:
             print(f"sha256 mismatch: expected {lock['sha256']}, got {digest}", file=sys.stderr)
             return 1
         print("sha256: ok")
+        if cached and not reused:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            partial = cached.with_name(cached.name + ".partial")
+            shutil.copyfile(archive, partial)
+            partial.replace(cached)  # only a verified zip ever lands under its real name
         tree = work / "tree"
         extract(archive, tree)
         pruned = prune_unlinked_libs(tree)

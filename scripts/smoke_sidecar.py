@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-READY_TIMEOUT = 30.0
+READY_TIMEOUT = 60.0  # the shell waits 60 s too; a first exec after a build can take ~30 s
 EXIT_TIMEOUT = 15.0
 
 

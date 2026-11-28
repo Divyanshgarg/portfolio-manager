@@ -1,4 +1,4 @@
-.PHONY: dev openapi test test-backend test-frontend e2e
+.PHONY: dev openapi test test-backend test-frontend e2e app
 
 PY := .venv/bin/python
 
@@ -20,3 +20,6 @@ test: test-backend test-frontend
 
 e2e:
 	cd frontend && npm run e2e
+
+app:
+	scripts/build_app.sh
