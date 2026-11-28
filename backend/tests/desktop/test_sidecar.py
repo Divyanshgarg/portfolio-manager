@@ -154,6 +154,41 @@ def test_already_running_is_refused_and_the_first_keeps_running(home):
     assert first.stop() == 0
 
 
+def test_orphaned_postgres_from_a_killed_sidecar_is_recovered(home):
+    first = home.launch()
+    first.ready_port()
+    orphan = int(postmaster_pid(home).read_text().splitlines()[0])
+    first.proc.kill()  # SIGKILL: no shutdown, its postmaster lives on
+    first.proc.wait(10)
+    try:
+        assert _alive(orphan)
+        second = home.launch()
+        port = second.ready_port(30)
+        assert httpx.get(f"http://127.0.0.1:{port}/api/health").status_code == 200
+        assert not _alive(orphan)
+        assert len(_postmasters(home)) == 1
+        assert second.stop() == 0
+        assert not _postmasters(home)
+    finally:
+        if _alive(orphan):
+            os.kill(orphan, signal.SIGQUIT)  # immediate shutdown of the orphan
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def _postmasters(home: Home) -> list[str]:
+    """Postmaster processes for this home's data dir (children don't carry -D)."""
+    ps = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
+    pgdata = str(home / "pgdata")
+    return [line for line in ps.splitlines() if "/postgres " in line and pgdata in line]
+
+
 def test_failed_migration_refuses_to_start(home, bundle):
     first = home.launch()
     first.ready_port()
