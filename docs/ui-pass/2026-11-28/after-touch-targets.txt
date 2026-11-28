@@ -1,0 +1,30 @@
+/  119x36  <button> Refresh prices
+/holdings  53x24  <a> Infosys
+/transactions  140x36  <button> New transaction
+/transactions  184x37  <select> AllZerodha
+/transactions  184x37  <select> AllInfosysTata Consultancy Services
+/transactions  184x37  <select> AllBuySellDividendInterestContributionWi
+/transactions  184x38  <input> 
+/transactions  184x38  <input> 
+/transactions  140x36  <button> New transaction
+/transactions  184x37  <select> AllZerodha
+/transactions  184x37  <select> AllInfosysTata Consultancy Services
+/transactions  184x37  <select> AllBuySellDividendInterestContributionWi
+/transactions  184x38  <input> 
+/transactions  184x38  <input> 
+/transactions  372x37  <select> BuySellDividendInterestBonusSplit
+/transactions  372x37  <select> Choose…Zerodha
+/transactions  372x37  <select> Choose…InfosysTata Consultancy Services
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  78x38  <button> Cancel
+/transactions  64x38  <button> Save
+/setup  107x32  <button> Add account
+/setup  126x32  <button> Add instrument
+/setup  47x17  <a> Infosys
+/setup  175x17  <a> Tata Consultancy Services
+/no-such-page  164x18  <a> Back to the dashboard

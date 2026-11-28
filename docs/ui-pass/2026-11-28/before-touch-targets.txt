@@ -1,0 +1,76 @@
+/  119x36  <button> Refresh prices
+/  36x24  <button> 1M
+/  38x24  <button> 3M
+/  38x24  <button> 6M
+/  34x24  <button> 1Y
+/  35x24  <button> 3Y
+/  36x24  <button> 5Y
+/  35x24  <button> All
+/  103x40  <a> Dashboard
+/  103x40  <a> Holdings
+/  103x40  <a> Transactions
+/  103x40  <a> Setup
+/holdings  15x24  <button> Hide lots for Infosys
+/holdings  53x24  <a> Infosys
+/holdings  103x40  <a> Dashboard
+/holdings  103x40  <a> Holdings
+/holdings  103x40  <a> Transactions
+/holdings  103x40  <a> Setup
+/instruments/INFY  36x24  <button> 1M
+/instruments/INFY  38x24  <button> 3M
+/instruments/INFY  38x24  <button> 6M
+/instruments/INFY  34x24  <button> 1Y
+/instruments/INFY  35x24  <button> 3Y
+/instruments/INFY  36x24  <button> 5Y
+/instruments/INFY  35x24  <button> All
+/instruments/INFY  103x40  <a> Dashboard
+/instruments/INFY  103x40  <a> Holdings
+/instruments/INFY  103x40  <a> Transactions
+/instruments/INFY  103x40  <a> Setup
+/transactions  140x36  <button> New transaction
+/transactions  184x37  <select> AllZerodha
+/transactions  184x37  <select> AllInfosysTata Consultancy Services
+/transactions  184x37  <select> AllBuySellDividendInterestContributionWi
+/transactions  184x38  <input> 
+/transactions  184x38  <input> 
+/transactions  63x22  <button> Reverse
+/transactions  103x40  <a> Dashboard
+/transactions  103x40  <a> Holdings
+/transactions  103x40  <a> Transactions
+/transactions  103x40  <a> Setup
+/transactions  140x36  <button> New transaction
+/transactions  184x37  <select> AllZerodha
+/transactions  184x37  <select> AllInfosysTata Consultancy Services
+/transactions  184x37  <select> AllBuySellDividendInterestContributionWi
+/transactions  184x38  <input> 
+/transactions  184x38  <input> 
+/transactions  63x22  <button> Reverse
+/transactions  20x32  <button> Close
+/transactions  372x37  <select> BuySellDividendInterestBonusSplit
+/transactions  372x37  <select> Choose…Zerodha
+/transactions  372x37  <select> Choose…InfosysTata Consultancy Services
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  372x38  <input> 
+/transactions  78x38  <button> Cancel
+/transactions  64x38  <button> Save
+/transactions  103x40  <a> Dashboard
+/transactions  103x40  <a> Holdings
+/transactions  103x40  <a> Transactions
+/transactions  103x40  <a> Setup
+/setup  107x32  <button> Add account
+/setup  126x32  <button> Add instrument
+/setup  47x17  <a> Infosys
+/setup  175x17  <a> Tata Consultancy Services
+/setup  103x40  <a> Dashboard
+/setup  103x40  <a> Holdings
+/setup  103x40  <a> Transactions
+/setup  103x40  <a> Setup
+/no-such-page  164x18  <a> Back to the dashboard
+/no-such-page  103x40  <a> Dashboard
+/no-such-page  103x40  <a> Holdings
+/no-such-page  103x40  <a> Transactions
+/no-such-page  103x40  <a> Setup
