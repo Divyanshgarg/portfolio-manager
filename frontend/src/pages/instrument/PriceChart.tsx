@@ -43,7 +43,7 @@ export function PriceChart({ instrumentId, transactions }: { instrumentId: strin
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={series}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-slate-200 dark:stroke-slate-800" />
-              <XAxis dataKey="date" tickFormatter={(d: string) => formatDate(d).slice(3)} minTickGap={40} />
+              <XAxis dataKey="date" tickFormatter={(d: string) => formatDate(d)} minTickGap={40} />
               <YAxis tickFormatter={priceTick} width={80} domain={["auto", "auto"]} />
               <Tooltip content={<PriceTooltip />} />
               <Line type="monotone" dataKey="close" name="Close" stroke="#0369a1" dot={false} />

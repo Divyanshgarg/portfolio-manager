@@ -38,7 +38,7 @@ export function ValueChart({ today }: { today: string }) {
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={toValueSeries(series.data)} margin={{ left: 8, right: 8 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-slate-200 dark:stroke-slate-800" />
-              <XAxis dataKey="date" tickFormatter={(d: string) => formatDate(d).slice(3)} minTickGap={40} />
+              <XAxis dataKey="date" tickFormatter={(d: string) => formatDate(d)} minTickGap={40} />
               <YAxis tickFormatter={compactINR} width={72} />
               <Tooltip content={<ValueTooltip />} />
               <Area type="monotone" dataKey="value" name="Value" stroke="#0369a1" fill="#0369a1" fillOpacity={0.15} />
