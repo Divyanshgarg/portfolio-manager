@@ -5,7 +5,7 @@ import { useHoldings, useSummary } from "../api/queries";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
 import { formatDate } from "../lib/dates";
-import { DASH, formatINR, formatPct, formatQty, signOf } from "../lib/money";
+import { DASH, formatINR, formatPct, formatPrice, formatQty, signOf } from "../lib/money";
 import { groupHoldings, type HoldingGroup, type SortKey, sortRows } from "./holdings/group";
 import { LotsTable } from "./holdings/LotsTable";
 import { PriceBadges } from "./holdings/PriceBadges";
@@ -21,7 +21,7 @@ const COLUMNS: { key: SortKey; label: string; numeric: boolean }[] = [
   { key: "weight_pct", label: "Weight", numeric: true },
 ];
 
-const priceLine = (h: Holding) => (h.price == null ? DASH : `${formatINR(h.price)} on ${formatDate(h.price_date)}`);
+const priceLine = (h: Holding) => (h.price == null ? DASH : `${formatPrice(h.price)} on ${formatDate(h.price_date)}`);
 
 const gainClass = (v: string | null) =>
   ({ 1: "text-emerald-700 dark:text-emerald-400", 0: "", [-1]: "text-rose-700 dark:text-rose-400" })[signOf(v)];

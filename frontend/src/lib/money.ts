@@ -63,6 +63,18 @@ export function formatINR(
   return signed(`₹${digits(units, places)}`, p.negative, units, showPlus);
 }
 
+/**
+ * A per-unit price at the precision its source gave: two places at least, four
+ * at most. A NAV of 812.3456 keeps its digits; a whole-rupee quote pads to .00.
+ */
+export function formatPrice(value: string | null | undefined): string {
+  if (value == null) return DASH;
+  const p = parse(value);
+  const places = Math.min(4, Math.max(2, p.scale));
+  const units = rescale(p, places);
+  return signed(`₹${digits(units, places)}`, p.negative, units, false);
+}
+
 export function formatQty(value: string | null | undefined): string {
   if (value == null) return DASH;
   const m = DECIMAL.exec(value);

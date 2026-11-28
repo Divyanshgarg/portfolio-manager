@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareDecimal, DASH, formatINR, formatPct, formatQty, signOf } from "../../src/lib/money";
+import { compareDecimal, DASH, formatINR, formatPct, formatPrice, formatQty, signOf } from "../../src/lib/money";
 
 describe("formatINR", () => {
   it.each([
@@ -93,4 +93,14 @@ describe("compareDecimal and signOf", () => {
     expect(signOf("3")).toBe(1);
     expect(signOf(null)).toBe(0);
   });
+});
+
+describe("formatPrice", () => {
+  it("keeps a NAV's four decimals", () => expect(formatPrice("812.3456")).toBe("₹812.3456"));
+  it("keeps three decimals as three", () => expect(formatPrice("10.125")).toBe("₹10.125"));
+  it("pads a whole price to two", () => expect(formatPrice("1500")).toBe("₹1,500.00"));
+  it("pads one decimal to two", () => expect(formatPrice("1500.5")).toBe("₹1,500.50"));
+  it("rounds beyond four, half up", () => expect(formatPrice("812.34565")).toBe("₹812.3457"));
+  it("groups lakhs", () => expect(formatPrice("123456.7891")).toBe("₹1,23,456.7891"));
+  it("shows a dash for null", () => expect(formatPrice(null)).toBe("—"));
 });

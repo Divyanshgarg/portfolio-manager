@@ -7,7 +7,7 @@ import { RangeButtons } from "../../components/RangeButtons";
 import { EmptyState, ErrorState, Skeleton } from "../../components/States";
 import { compactINR, type PriceDatum, placeMarkers, toPriceSeries, tradeMarkers } from "../../lib/chart";
 import { formatDate, type Range, rangeStart, todayInIndia } from "../../lib/dates";
-import { formatINR } from "../../lib/money";
+import { formatPrice } from "../../lib/money";
 
 export function PriceTooltip({ active, payload }: { active?: boolean; payload?: { payload: PriceDatum }[] }) {
   if (!active || !payload?.length) return null;
@@ -15,7 +15,7 @@ export function PriceTooltip({ active, payload }: { active?: boolean; payload?: 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-2 text-xs shadow dark:border-slate-700 dark:bg-slate-900">
       <p className="font-medium">{formatDate(d.date)}</p>
-      <p>Close {formatINR(d.closeText)}</p>
+      <p>Close {formatPrice(d.closeText)}</p>
     </div>
   );
 }

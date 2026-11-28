@@ -2,7 +2,7 @@ import { useLots } from "../../api/queries";
 import { Badge } from "../../components/Badge";
 import { ErrorState, Skeleton } from "../../components/States";
 import { formatDate } from "../../lib/dates";
-import { formatINR, formatQty } from "../../lib/money";
+import { formatINR, formatPrice, formatQty } from "../../lib/money";
 
 /** `showAccount` adds an Account column, for views that span accounts. */
 export function LotsTable({ instrumentId, accountId, showAccount = false }: {
@@ -25,7 +25,7 @@ export function LotsTable({ instrumentId, accountId, showAccount = false }: {
             {showAccount && <td>{lot.account_id}</td>}
             <td className="text-right tabular-nums">{formatQty(lot.remaining_quantity)}</td>
             <td className="text-right tabular-nums">{formatINR(lot.remaining_cost)}</td>
-            <td className="text-right tabular-nums">{formatINR(lot.cost_per_unit)}</td>
+            <td className="text-right tabular-nums">{formatPrice(lot.cost_per_unit)}</td>
           </tr>
         ))}
       </tbody>

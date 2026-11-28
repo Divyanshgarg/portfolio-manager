@@ -7,7 +7,7 @@ import { PageHeader } from "../components/PageHeader";
 import { ErrorState, Skeleton } from "../components/States";
 import { formatDate, rangeStart, todayInIndia } from "../lib/dates";
 import { assetClassLabel, txnTypeLabel } from "../lib/labels";
-import { DASH, formatINR, formatPct, formatQty, signOf } from "../lib/money";
+import { DASH, formatINR, formatPct, formatPrice, formatQty, signOf } from "../lib/money";
 import { txnDetails } from "../lib/txn";
 import { LotsTable } from "./holdings/LotsTable";
 import { PriceBadges } from "./holdings/PriceBadges";
@@ -52,7 +52,7 @@ export default function Instrument() {
       <div className="-mt-2 mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
         <Identifiers instrument={instrument.data} />
         {latest
-          ? <span className="tabular-nums"><span className="font-medium text-slate-900 dark:text-slate-100">{formatINR(latest.close)}</span> as of {formatDate(latest.date)}</span>
+          ? <span className="tabular-nums"><span className="font-medium text-slate-900 dark:text-slate-100">{formatPrice(latest.close)}</span> as of {formatDate(latest.date)}</span>
           : latestPending
             ? <Skeleton className="h-4 w-32" />
             : <span className="tabular-nums">{DASH}</span>}

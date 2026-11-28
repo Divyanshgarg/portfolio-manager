@@ -61,6 +61,15 @@ describe("Holdings", () => {
     expect(row).not.toHaveTextContent("₹0.00");
   });
 
+  it("shows a mutual fund's NAV at four decimals", async () => {
+    server.use(http.get(`${API}/holdings`, () => HttpResponse.json([{ ...f.holdings[2], price: "45.6789" }])));
+    renderRoute("/holdings");
+
+    const row = within(await screen.findByRole("table", { name: "Hybrid holdings" }))
+      .getByRole("row", { name: /HDFC Flexi/ });
+    expect(row).toHaveTextContent("₹45.6789 on");
+  });
+
   it("flags an adjusted price", async () => {
     server.use(http.get(`${API}/holdings`, () =>
       HttpResponse.json([{ ...f.holdings[1], stale: true, price_adjusted: true }])));
@@ -92,7 +101,7 @@ describe("Holdings", () => {
     const lots = await screen.findByRole("table", { name: "Open lots" });
     expect(within(lots).getAllByRole("row")).toHaveLength(3);   // header + 2 lots
     expect(within(lots).getByText("bonus")).toBeInTheDocument();
-    expect(within(lots).getByText("₹1,650.00")).toBeInTheDocument();
+    expect(within(lots).getByText("₹1,650.0000")).toBeInTheDocument();
     expect(within(lots).queryByRole("columnheader", { name: "Account" })).not.toBeInTheDocument();
   });
 
@@ -130,7 +139,7 @@ describe("Holdings", () => {
 
       const phone = await screen.findByRole("list", { name: "Equity holdings (phone)" });
       const hdfc = within(phone).getAllByRole("listitem").find((li) => li.textContent?.includes("HDFC Bank"));
-      expect(hdfc).toHaveTextContent("₹737.25 on 06 Oct 2026");
+      expect(hdfc).toHaveTextContent("₹737.2500 on 06 Oct 2026");
     });
 
     it("shows a dash and a badge for an unpriced holding, never ₹0", async () => {
