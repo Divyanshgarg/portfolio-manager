@@ -1,5 +1,7 @@
 # Ledger — personal portfolio manager
 
+![CI](https://github.com/Divyanshgarg/portfolio-manager/actions/workflows/ci.yml/badge.svg)
+
 Phase 1: the transaction ledger and everything derived from it.
 
 The ledger is append-only. Holdings, tax lots and FIFO consumptions are not
@@ -292,8 +294,8 @@ name).
 ## Running the tests
 
 ```bash
-make test           # backend pytest, then frontend lint, typecheck and unit tests
-make test-backend   # just the backend (.venv/bin/pytest)
+make test           # backend ruff + pytest, then frontend lint, typecheck and unit tests
+make test-backend   # just the backend (ruff, then .venv/bin/pytest)
 make test-frontend  # just the frontend lint, typecheck and unit tests
 make e2e            # Playwright against ledger_e2e
 make openapi        # regenerate the API snapshot and the frontend types
@@ -308,6 +310,10 @@ your data. Point it elsewhere with `TEST_DATABASE_URL`.
 `make e2e` drives the real web app in a browser. It resets and reseeds
 `ledger_e2e` on every run, starts its own API on :8001 and Vite on :5174, and
 never touches `ledger`.
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs the same three suites —
+backend, frontend and e2e — against a Postgres 16 service on every push and
+pull request.
 
 Run `make openapi` after any API change. The frontend's request types are
 generated from the committed OpenAPI snapshot, and a backend test fails until
@@ -366,9 +372,7 @@ come back.
 
 ## Known gaps
 
-Recorded honestly rather than discovered later. All are in
-`.superpowers/sdd/2026-09-20-phase-1-ledger-foundation/progress.md`, with the
-evidence behind each.
+Recorded honestly rather than discovered later, from the Phase 1 review notes.
 
 - `TRANSFER_IN`/`TRANSFER_OUT` and `MERGER_IN`/`MERGER_OUT` are wired into the
   derivation but untested. A broker-to-broker transfer currently fabricates a
