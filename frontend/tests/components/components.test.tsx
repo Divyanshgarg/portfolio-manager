@@ -8,6 +8,11 @@ import { SelectField, TextField } from "../../src/components/Field";
 import { ErrorState } from "../../src/components/States";
 
 describe("Dialog", () => {
+  it("gives Close a 44px touch target", () => {
+    render(<Dialog title="X" open onClose={() => {}}><p>body</p></Dialog>);
+    expect(screen.getByRole("button", { name: "Close" })).toHaveClass("min-h-11", "min-w-11");
+  });
+
   it("is a labelled modal that closes on Escape", async () => {
     const onClose = vi.fn();
     render(<Dialog title="New transaction" open onClose={onClose}><p>body</p></Dialog>);

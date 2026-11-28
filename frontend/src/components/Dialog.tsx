@@ -47,7 +47,7 @@ export function Dialog({ title, open, onClose, children }:
         <div className="mb-4 flex items-center justify-between">
           <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
           <button type="button" aria-label="Close" onClick={onClose}
-            className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+            className="-m-2 flex min-h-11 min-w-11 items-center justify-center rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
         </div>
         {children}
       </div>
