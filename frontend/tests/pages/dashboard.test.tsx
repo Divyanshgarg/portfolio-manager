@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as f from "../msw/fixtures";
 import { API } from "../msw/handlers";
 import { server } from "../msw/server";
+import { QueryClient } from "@tanstack/react-query";
 import { renderRoute } from "../render";
 
 function captureValuationRequests() {
@@ -150,6 +151,57 @@ describe("Dashboard", () => {
     await userEvent.click(screen.getByRole("button", { name: "Refresh prices" }));
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Stored 12 prices"));
+  });
+
+  it("shows the button's newer result, not the launch report, after leaving and returning", async () => {
+    let status = { running: false, last_report: { ...f.fetchReport, failures: ["amfi: offline"] } };
+    server.use(
+      http.get(`${API}/prices/refresh-status`, () => HttpResponse.json(status)),
+      http.post(`${API}/prices/fetch`, () => {
+        status = { running: false, last_report: { ...f.fetchReport, prices_written: 9 } };
+        return HttpResponse.json(status.last_report);
+      }),
+    );
+    // As in main.tsx: a 30 s staleTime and the default gcTime, so the cached status survives.
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const { router } = renderRoute("/", qc);
+    expect(await screen.findByRole("status")).toHaveTextContent("amfi: offline");
+
+    await userEvent.click(screen.getByRole("button", { name: "Refresh prices" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Stored 9 prices"));
+    await router.navigate("/holdings");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Refresh prices" }))
+      .not.toBeInTheDocument());
+    await router.navigate("/");
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Stored 9 prices"));
+    expect(screen.getByRole("status")).not.toHaveTextContent("Warning:");
+    qc.clear();
+  });
+
+  it("does not show an older report next to a failed press's error after returning", async () => {
+    let status = { running: false, last_report: { ...f.fetchReport, prices_written: 3 } };
+    server.use(
+      http.get(`${API}/prices/refresh-status`, () => HttpResponse.json(status)),
+      http.post(`${API}/prices/fetch`, () => {
+        status = { running: false, last_report: { ...f.fetchReport, prices_written: 0,
+                                                  failures: ["ConnectError: offline"] } };
+        return HttpResponse.json({ detail: "boom" }, { status: 500 });
+      }),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const { router } = renderRoute("/", qc);
+    expect(await screen.findByRole("status")).toHaveTextContent("Stored 3 prices");
+
+    await userEvent.click(screen.getByRole("button", { name: "Refresh prices" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    await router.navigate("/holdings");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Refresh prices" }))
+      .not.toBeInTheDocument());
+    await router.navigate("/");
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("ConnectError: offline"));
+    qc.clear();
   });
 
   it("asks for a year of history by default and the chosen range after a click", async () => {

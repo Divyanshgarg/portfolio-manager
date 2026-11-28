@@ -72,7 +72,13 @@ export function useReverseTransaction() {
 
 export function useFetchPrices() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: () => api.fetchPrices(), onSuccess: () => invalidateLedger(qc) });
+  return useMutation({
+    mutationFn: () => api.fetchPrices(),
+    onSuccess: () => invalidateLedger(qc),
+    // The server's last_report is now this press's, success or failure; without
+    // this a cached status would bring back an older report after a remount.
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.refreshStatus }),
+  });
 }
 
 /**
