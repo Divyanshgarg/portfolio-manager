@@ -38,7 +38,8 @@ describe("Instrument detail", () => {
 
     const lots = await screen.findByRole("table", { name: "Open lots" });
     expect(within(lots).getByRole("columnheader", { name: "Account" })).toBeInTheDocument();
-    expect(within(lots).getAllByText("ZERODHA")).toHaveLength(2);
+    expect(await within(lots).findAllByText("Zerodha")).toHaveLength(2);
+    expect(within(lots).queryByText("ZERODHA")).not.toBeInTheDocument();
   });
 
   it("asks only for this instrument's transactions", async () => {
