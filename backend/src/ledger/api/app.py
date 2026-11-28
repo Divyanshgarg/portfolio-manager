@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from ledger.api.errors import register_db_error_handlers
 from ledger.api.routers import (
     accounts,
     instruments,
@@ -19,6 +20,8 @@ def create_app() -> FastAPI:
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
     )
+
+    register_db_error_handlers(app)
 
     @app.get("/health", tags=["meta"])
     def health() -> dict[str, str]:
