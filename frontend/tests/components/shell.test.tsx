@@ -14,6 +14,13 @@ describe("the app shell", () => {
     }
   });
 
+  it("gives each phone tab a 44px-tall touch target", () => {
+    renderRoute("/");
+
+    const tabs = within(screen.getByRole("navigation", { name: "Primary (mobile)" })).getAllByRole("link");
+    for (const tab of tabs) expect(tab).toHaveClass("py-3.5", "text-xs");   // 14 + 16 + 14 = 44px
+  });
+
   it("navigates between screens", async () => {
     renderRoute("/");
     const nav = screen.getByRole("navigation", { name: "Primary" });

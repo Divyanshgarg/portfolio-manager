@@ -28,7 +28,7 @@ export function AppShell() {
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white md:hidden dark:border-slate-800 dark:bg-slate-900">
         {LINKS.map((l) => (
           <NavLink key={l.to} to={l.to} end={l.end}
-            className={({ isActive }) => `py-3 text-center text-xs font-medium ${isActive ? "text-sky-700 dark:text-sky-400" : "text-slate-500"}`}>
+            className={({ isActive }) => `py-3.5 text-center text-xs font-medium ${isActive ? "text-sky-700 dark:text-sky-400" : "text-slate-500"}`}>
             {l.label}
           </NavLink>
         ))}
