@@ -98,6 +98,8 @@ def _print_fetch_report(report: FetchReport) -> None:
     )
     for failure in report.failures:
         typer.echo(f"FAILED  {failure}")
+    for warning in report.warnings:
+        typer.echo(f"WARNING  {warning}")
     for instrument_id in report.unroutable:
         typer.echo(
             f"no price source: {instrument_id} "

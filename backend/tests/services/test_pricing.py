@@ -310,7 +310,8 @@ def test_index_conflicts_are_reported_but_the_day_is_ok(market):
     report = service(market, nse_index=nse_index).fetch_latest()
 
     assert FetchLogRepository(market).outcome_for("nse-index", FRIDAY) is FetchOutcome.OK
-    assert report.failures == ["nse-index 2026-09-18: conflicting closes for: nifty 50"]
+    assert report.failures == []
+    assert report.warnings == ["nse-index 2026-09-18: conflicting closes for: nifty 50"]
 
 
 def test_backfill_skips_settled_index_days_independently_of_equity_days(market):

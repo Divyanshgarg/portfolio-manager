@@ -183,6 +183,7 @@ class FetchReportOut(BaseModel):
     days_pending: int
     days_skipped: int
     failures: list[str]
+    warnings: list[str]
     unroutable: list[str]
     unmatched: list[str]
     earliest_price_date: date | None

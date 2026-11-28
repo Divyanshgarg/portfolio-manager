@@ -378,6 +378,8 @@ export interface components {
             unmatched: string[];
             /** Unroutable */
             unroutable: string[];
+            /** Warnings */
+            warnings: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {

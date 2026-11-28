@@ -92,6 +92,6 @@ export const prices: Price[] = [
 
 export const fetchReport: FetchReport = {
   prices_written: 12, days_ok: 5, days_no_trading: 2, days_failed: 0, days_pending: 0,
-  days_skipped: 0, failures: [], unroutable: [], unmatched: [],
+  days_skipped: 0, failures: [], warnings: [], unroutable: [], unmatched: [],
   earliest_price_date: "2026-10-01",
 };

@@ -40,6 +40,7 @@ class FetchReport:
     days_pending: int = 0
     days_skipped: int = 0
     failures: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     unroutable: list[str] = field(default_factory=list)
     unmatched: list[str] = field(default_factory=list)
     earliest_price_date: date | None = None
@@ -184,7 +185,7 @@ class PriceService:
                         self._store(instrument_id, quote, report)
                 report.days_ok += 1
                 if result.detail:
-                    report.failures.append(f"{adapter.source} {day}: {result.detail}")
+                    report.warnings.append(f"{adapter.source} {day}: {result.detail}")
             elif result.outcome is FetchOutcome.NO_TRADING:
                 report.days_no_trading += 1
             else:

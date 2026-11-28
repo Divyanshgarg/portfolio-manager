@@ -16,6 +16,7 @@ export function fetchOutcome(r: FetchReport): { tone: "ok" | "warning"; text: st
   const n = r.prices_written;
   const problems = [
     ...r.failures,
+    ...r.warnings,
     ...r.unmatched.map((id) => `No price found for ${id}`),
     ...r.unroutable.map((id) => `No price source for ${id}`),
   ];

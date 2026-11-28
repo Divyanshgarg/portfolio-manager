@@ -1,4 +1,5 @@
 from datetime import date
+from types import SimpleNamespace
 from decimal import Decimal
 
 from typer.testing import CliRunner
@@ -7,7 +8,7 @@ from ledger import cli
 from ledger.domain.enums import FetchOutcome
 from ledger.models import Instrument
 from ledger.pricing.nse import DayResult
-from ledger.services.pricing import PriceService
+from ledger.services.pricing import FetchReport, PriceService
 
 from .fakes import TODAY, FakeAmfi, FakeMfapi, FakeNse, FakeNseIndex, nse_quote, ok_day
 
@@ -74,3 +75,30 @@ def test_prices_fetch_reports_no_price_found_when_nse_answers_without_it(seeded,
 
     assert result.exit_code == 0, result.output
     assert "no price found: HDFCBANK" in result.output
+
+
+def _fixed_report(monkeypatch, **fields):
+    monkeypatch.setattr(cli, "today_in_india", lambda: TODAY)
+    monkeypatch.setattr(
+        cli, "build_price_service",
+        lambda session, client, today: SimpleNamespace(fetch_latest=lambda: FetchReport(**fields)),
+    )
+
+
+def test_warnings_alone_exit_zero(seeded, monkeypatch):
+    warning = "nse-index 2026-11-27: conflicting closes for: Nifty 50"
+    _fixed_report(monkeypatch, warnings=[warning])
+
+    result = CliRunner().invoke(cli.app, ["prices", "fetch"])
+
+    assert result.exit_code == 0, result.output
+    assert f"WARNING  {warning}" in result.output
+
+
+def test_failures_still_exit_one(seeded, monkeypatch):
+    _fixed_report(monkeypatch, failures=["amfi: timeout"])
+
+    result = CliRunner().invoke(cli.app, ["prices", "fetch"])
+
+    assert result.exit_code == 1, result.output
+    assert "FAILED  amfi: timeout" in result.output

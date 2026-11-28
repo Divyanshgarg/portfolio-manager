@@ -200,6 +200,13 @@
             },
             "title": "Unroutable",
             "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -210,6 +217,7 @@
           "days_pending",
           "days_skipped",
           "failures",
+          "warnings",
           "unroutable",
           "unmatched",
           "earliest_price_date"

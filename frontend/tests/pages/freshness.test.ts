@@ -34,4 +34,11 @@ describe("fetchOutcome", () => {
       problems: ["nse 2026-10-06: HTTP 503", "No price found for TCS", "No price source for GOLD"],
     });
   });
+
+  it("lists warnings as problems in the warning tone", () => {
+    const out = fetchOutcome({ ...f.fetchReport, failures: [], warnings: ["conflicting closes for: Nifty 50"] });
+
+    expect(out.tone).toBe("warning");
+    expect(out.problems).toEqual(["conflicting closes for: Nifty 50"]);
+  });
 });
