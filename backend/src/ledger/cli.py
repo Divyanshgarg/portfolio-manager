@@ -16,6 +16,8 @@ prices_app = typer.Typer(help="Fetch market prices into the price store.")
 app.add_typer(prices_app, name="prices")
 valuations_app = typer.Typer(help="The materialised daily valuation series.")
 app.add_typer(valuations_app, name="valuations")
+desktop_app = typer.Typer(help="The Mac desktop app.")
+app.add_typer(desktop_app, name="desktop")
 
 _DATE = ["%Y-%m-%d"]
 
@@ -132,6 +134,21 @@ def valuations_rebuild(
         session.commit()
     span = f" from {report.start} to {report.end}" if report.start else ""
     typer.echo(f"days={report.days} rows={report.rows}{span}")
+
+
+@desktop_app.command("run")
+def desktop_run(
+    parent_pid: int | None = typer.Option(
+        None, "--parent-pid", help="Shut down when this process (the app's shell) exits"
+    ),
+) -> None:
+    """Run the desktop sidecar: private Postgres, migrations, API and UI on loopback.
+
+    Prints `ready <port>` or one `error ...` line on stdout (exit code 3 after an error).
+    """
+    from ledger.desktop.sidecar import main
+
+    raise typer.Exit(code=main(parent_pid))
 
 
 if __name__ == "__main__":
