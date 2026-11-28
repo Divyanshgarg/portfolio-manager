@@ -6,8 +6,9 @@ whose valuation rebuild ranges overlap, not just the same account and
 instrument. The loser fails inside Postgres after its own work, with a
 serialization failure, a deadlock, or a unique violation on the rebuilt rows.
 Its transaction is rolled back, so nothing was saved and retrying is safe.
-A racing duplicate external_ref gets this generic message; a retry gets the
-specific one.
+The lock is taken before the duplicate-external_ref check, so a racing
+duplicate gets the specific DuplicateExternalRef 409; this handler is a
+fallback for races the writer lock does not serialize.
 """
 
 from fastapi import FastAPI, Request

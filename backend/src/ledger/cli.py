@@ -6,6 +6,7 @@ from ledger.clock import today_in_india
 from ledger.db import SessionLocal
 from ledger.domain.valuation import PositionValue, summarize
 from ledger.pricing.http import make_client
+from ledger.repositories.write_lock import lock_ledger_writes
 from ledger.services.pricing import FetchReport, build_price_service
 from ledger.services.recompute import RecomputeService
 from ledger.services.valuation import ValuationService
@@ -23,6 +24,7 @@ _DATE = ["%Y-%m-%d"]
 def recompute(instrument: str | None = typer.Option(None, help="Limit to one instrument")) -> None:
     """Rebuild tax lots and consumptions from the transaction ledger."""
     with SessionLocal() as session:
+        lock_ledger_writes(session)
         report = RecomputeService(session).rebuild(instrument_id=instrument)
         session.commit()
     typer.echo(
@@ -122,6 +124,7 @@ def valuations_rebuild(
     if start and start.date() > end_date:
         raise typer.BadParameter(f"--from {start.date()} is after --to {end_date}")
     with SessionLocal() as session:
+        lock_ledger_writes(session)
         report = ValuationService(session).rebuild_daily(
             start=start.date() if start else None,
             end=end_date,
