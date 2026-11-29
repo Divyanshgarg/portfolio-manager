@@ -16,7 +16,9 @@ env:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest (26.04) no longer packages postgresql-16, which the
+    # desktop lifecycle tests need to match the bundled Postgres major version.
+    runs-on: ubuntu-24.04
     env:
       # The desktop lifecycle tests run their own scratch clusters with these binaries.
       LEDGER_PG_BIN: /usr/lib/postgresql/16/bin
