@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ImportBatch } from "../../api/client";
 import { useAccounts, useImports, useUndoImport } from "../../api/queries";
 import { Badge } from "../../components/Badge";
+import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Dialog } from "../../components/Dialog";
 import { EmptyState, ErrorState, Skeleton, errorMessage } from "../../components/States";
@@ -19,18 +20,14 @@ function UndoDialog({ batch, onClose }: { batch: ImportBatch | null; onClose: ()
             and the holdings go back to how they were.
           </p>
           {undo.isError && (
-            <p role="alert" className="whitespace-pre-line text-sm text-rose-700 dark:text-rose-400">
+            <p role="alert" className="whitespace-pre-line text-sm text-loss">
               {errorMessage(undo.error)}
             </p>
           )}
           <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={close}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
-            <button type="button" disabled={undo.isPending}
-              onClick={() => undo.mutate(batch.id, { onSuccess: close })}
-              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
-              Confirm undo
-            </button>
+            <Button variant="secondary" onClick={close}>Cancel</Button>
+            <Button variant="danger" disabled={undo.isPending}
+              onClick={() => undo.mutate(batch.id, { onSuccess: close })}>Confirm undo</Button>
           </div>
         </div>
       )}
@@ -52,13 +49,13 @@ export function PastImports() {
       {imports.data && imports.data.length > 0 && (
         <div className="overflow-x-auto">
           <table aria-label="Past imports" className="w-full text-sm">
-            <thead className="text-left text-slate-500">
+            <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
               <tr><th className="py-2 pr-3">Date</th><th className="pr-3">Account</th>
                 <th className="pr-3">File</th><th className="pr-3">Status</th><th /></tr>
             </thead>
             <tbody>
               {imports.data.map((b) => (
-                <tr key={b.id} className="border-t border-slate-100 dark:border-slate-800">
+                <tr key={b.id} className="border-t border-line">
                   <td className="py-2 pr-3">{formatDate(b.committed_at.slice(0, 10))}</td>
                   <td className="pr-3">{accountName(b.account_id)}</td>
                   <td className="pr-3">{b.file_name}</td>
@@ -68,7 +65,7 @@ export function PastImports() {
                   <td className="text-right">
                     {!b.undone_at && (
                       <button type="button" onClick={() => setUndoing(b)}
-                        className="min-h-11 rounded border border-slate-300 px-3 py-0.5 text-xs md:min-h-0 md:px-2 dark:border-slate-700">Undo</button>
+                        className="min-h-11 rounded-[3px] border border-line px-3 py-0.5 text-xs text-fg hover:bg-surface-alt md:min-h-0 md:px-2">Undo</button>
                     )}
                   </td>
                 </tr>

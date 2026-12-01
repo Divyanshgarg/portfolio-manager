@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useAccounts, useInstruments } from "../api/queries";
+import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
@@ -9,11 +10,10 @@ import { assetClassLabel } from "../lib/labels";
 import { AddAccountDialog } from "./setup/AddAccountDialog";
 import { AddInstrumentDialog } from "./setup/AddInstrumentDialog";
 
-const ADD_BUTTON = "rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white";
 const TABLE_WRAP = "overflow-x-auto";
-const HEAD = "text-left text-slate-500";
-const LIST = "divide-y divide-slate-100 text-sm md:hidden dark:divide-slate-800";
-const ROW = "border-t border-slate-100 dark:border-slate-800";
+const HEAD = "text-left text-[11px] uppercase tracking-wide text-muted";
+const LIST = "divide-y divide-line text-sm md:hidden";
+const ROW = "border-t border-line";
 
 function Accounts() {
   const accounts = useAccounts();
@@ -21,7 +21,7 @@ function Accounts() {
   return (
     <Card title="Accounts">
       <div className="mb-3">
-        <button type="button" onClick={() => setAdding(true)} className={ADD_BUTTON}>Add account</button>
+        <Button variant="primary" onClick={() => setAdding(true)}>Add account</Button>
       </div>
       {accounts.isPending && <Skeleton className="h-24" />}
       {accounts.isError && <ErrorState error={accounts.error} onRetry={() => accounts.refetch()} />}
@@ -49,7 +49,7 @@ function Accounts() {
           {accounts.data.map((a) => (
             <li key={a.id} className="py-3">
               <div className="font-medium">{a.name}</div>
-              <div className="text-slate-500 dark:text-slate-400">{a.institution} · {a.account_type} · {a.is_active ? "Active" : "Closed"}</div>
+              <div className="text-muted">{a.institution} · {a.account_type} · {a.is_active ? "Active" : "Closed"}</div>
             </li>
           ))}
         </ul>
@@ -66,7 +66,7 @@ function Instruments() {
   return (
     <Card title="Instruments">
       <div className="mb-3">
-        <button type="button" onClick={() => setAdding(true)} className={ADD_BUTTON}>Add instrument</button>
+        <Button variant="primary" onClick={() => setAdding(true)}>Add instrument</Button>
       </div>
       {instruments.isPending && <Skeleton className="h-24" />}
       {instruments.isError && <ErrorState error={instruments.error} onRetry={() => instruments.refetch()} />}
@@ -85,7 +85,7 @@ function Instruments() {
               {instruments.data.map((i) => (
                 <tr key={i.id} className={ROW}>
                   <td className="py-2 pr-3">
-                    <Link to={`/instruments/${i.id}`} className="text-sky-700 hover:underline dark:text-sky-400">{i.name}</Link>
+                    <Link to={`/instruments/${i.id}`} className="text-strong hover:text-accent hover:underline">{i.name}</Link>
                   </td>
                   <td className="pr-3">{assetClassLabel(i.asset_class)}</td>
                   <td className="pr-3">{i.symbol || DASH}</td>
@@ -100,8 +100,8 @@ function Instruments() {
         <ul aria-label="Instruments (phone)" className={LIST}>
           {instruments.data.map((i) => (
             <li key={i.id} className="py-3">
-              <Link to={`/instruments/${i.id}`} className="font-medium text-sky-700 hover:underline dark:text-sky-400">{i.name}</Link>
-              <div className="text-slate-500 dark:text-slate-400">
+              <Link to={`/instruments/${i.id}`} className="font-medium text-strong hover:text-accent hover:underline">{i.name}</Link>
+              <div className="text-muted">
                 {[assetClassLabel(i.asset_class), i.symbol, i.isin, i.exchange, i.amfi_scheme_code && `AMFI ${i.amfi_scheme_code}`]
                   .filter(Boolean).join(" · ")}
               </div>

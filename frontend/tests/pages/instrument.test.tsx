@@ -221,4 +221,75 @@ describe("Instrument detail", () => {
     await waitFor(() => expect(document.querySelectorAll(".recharts-line").length).toBeGreaterThan(0));
     expect(document.querySelectorAll(".recharts-reference-dot")).toHaveLength(0);
   });
+
+  it("instrument back goes to the page it came from", async () => {
+    const { router } = renderRoute("/accounts/ZERODHA");
+    const link = await within(await screen.findByRole("table", { name: "Zerodha holdings" })).findByRole("link", { name: "HDFC Bank" });
+    await userEvent.click(link);
+    await screen.findByRole("heading", { level: 1, name: "HDFC Bank" });
+
+    expect(screen.getByRole("button", { name: "Back to Zerodha" })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Zerodha" }))
+      .toHaveAttribute("href", "/accounts/ZERODHA");
+    await userEvent.click(screen.getByRole("button", { name: "Back to Zerodha" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Zerodha" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/accounts/ZERODHA");
+  });
+
+  it("defaults the parent to Holdings", async () => {
+    renderRoute("/instruments/HDFCBANK");
+    await screen.findByRole("heading", { level: 1, name: "HDFC Bank" });
+
+    expect(screen.getByRole("button", { name: "Back to Holdings" })).toBeInTheDocument();
+  });
+
+  it("header shows exchange and asset class pills", async () => {
+    renderRoute("/instruments/HDFCBANK");
+    await screen.findByRole("heading", { level: 1, name: "HDFC Bank" });
+
+    const main = screen.getByRole("main");
+    expect(within(main).getByText("NSE")).toBeInTheDocument();
+    expect(within(main).getByText("Equity")).toBeInTheDocument();
+  });
+
+  it("instrument header shows day change", async () => {
+    server.use(http.get(`${API}/holdings`, () => HttpResponse.json([
+      { ...f.holdings[1], prev_close: "730.1000", day_change: "1800.00", day_change_pct: "1.02" },
+    ])));
+    renderRoute("/instruments/HDFCBANK");
+
+    const change = await screen.findByText(/\+₹1,800\.00 \(\+1\.02%\)/);
+    expect(change).toHaveClass("text-gain");
+  });
+
+  it("links position accounts to the account page", async () => {
+    renderRoute("/instruments/HDFCBANK");
+
+    const position = await screen.findByRole("table", { name: "Position" });
+    expect(within(position).getByRole("link", { name: "Zerodha" })).toHaveAttribute("href", "/accounts/ZERODHA");
+  });
+
+  describe("an index", () => {
+    const nifty = { id: "NIFTY50", isin: null, symbol: "Nifty 50", exchange: "INDEX", amfi_scheme_code: null,
+      name: "NIFTY 50", asset_class: "EQUITY", valuation_method: "MARKET_PRICE" };
+
+    it("index instrument shows no position cards", async () => {
+      server.use(http.get(`${API}/instruments/NIFTY50`, () => HttpResponse.json(nifty)));
+      renderRoute("/instruments/NIFTY50");
+
+      await screen.findByRole("heading", { level: 1, name: "NIFTY 50" });
+      expect(screen.queryByRole("heading", { name: "Position" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Open lots" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Transactions" })).not.toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Range" })).toBeInTheDocument();
+    });
+
+    it("takes the day change from the ticker", async () => {
+      server.use(http.get(`${API}/instruments/NIFTY50`, () => HttpResponse.json(nifty)));
+      renderRoute("/instruments/NIFTY50");
+
+      const change = await within(screen.getByRole("main")).findByText(/\+₹120\.00 \(\+0\.50%\)|120\.00 \(\+0\.50%\)/);
+      expect(change).toHaveClass("text-gain");
+    });
+  });
 });

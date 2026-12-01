@@ -3,6 +3,7 @@ import type { ButtonHTMLAttributes } from "react";
 const VARIANTS = {
   primary: "border border-accent bg-accent text-white hover:opacity-90",
   secondary: "border border-line bg-surface text-fg hover:bg-surface-alt",
+  danger: "border border-loss bg-loss text-white hover:opacity-90",
   ghost: "border border-transparent bg-transparent text-accent hover:bg-surface-alt",
 };
 

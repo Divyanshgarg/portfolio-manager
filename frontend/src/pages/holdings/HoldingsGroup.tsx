@@ -30,13 +30,16 @@ export function Pct({ value }: { value: string | null }) {
 }
 
 /** One sortable holdings table (desktop) and card list (phone) under a titled header. */
-export function HoldingsGroup({ group }: { group: HoldingGroup }) {
+export function HoldingsGroup({ group, hideAccount = false, from }:
+  { group: HoldingGroup; hideAccount?: boolean; from?: { to: string; label: string } }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [phoneOpen, setPhoneOpen] = useState<string | null>(null);
   const rows = sort ? sortRows(group.rows, sort.key, sort.dir) : group.rows;
   const toggle = (key: SortKey) =>
     setSort((s) => (s?.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
+  const columns = hideAccount ? COLUMNS.filter((c) => c.key !== "account_name") : COLUMNS;
+  const state = from ? { from } : undefined;
   const rowKey = (h: Holding) => `${h.account_id}/${h.instrument_id}`;
   const link = "text-strong hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -55,7 +58,7 @@ export function HoldingsGroup({ group }: { group: HoldingGroup }) {
         <thead>
           <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
             <th className="w-8" aria-label="Lots" />
-            {COLUMNS.map((c) => (
+            {columns.map((c) => (
               <th key={c.key} className={`px-2 py-2 font-medium ${c.numeric ? "text-right" : ""}`}
                 aria-sort={sort?.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
                 <button type="button" onClick={() => toggle(c.key)} className="uppercase hover:text-strong hover:underline">{c.label}</button>
@@ -74,12 +77,14 @@ export function HoldingsGroup({ group }: { group: HoldingGroup }) {
                     onClick={() => setOpen(open === rowKey(h) ? null : rowKey(h))}>{open === rowKey(h) ? "▾" : "▸"}</button>
                 </td>
                 <td className="px-2 py-2">
-                  <Link to={`/instruments/${h.instrument_id}`} className={`font-medium ${link}`}>{h.instrument_name}</Link>{" "}
+                  <Link to={`/instruments/${h.instrument_id}`} state={state} className={`font-medium ${link}`}>{h.instrument_name}</Link>{" "}
                   <PriceBadges holding={h} />
                 </td>
-                <td className="px-2">
-                  <Link to={`/accounts/${h.account_id}`} className={`text-fg ${link}`}>{h.account_name}</Link>
-                </td>
+                {!hideAccount && (
+                  <td className="px-2">
+                    <Link to={`/accounts/${h.account_id}`} className={`text-fg ${link}`}>{h.account_name}</Link>
+                  </td>
+                )}
                 <td className="px-2 text-right tabular-nums">{formatQty(h.quantity)}</td>
                 <td className="px-2 text-right tabular-nums">{formatPrice(h.avg_cost)}</td>
                 <td className="px-2 text-right tabular-nums">
@@ -92,7 +97,7 @@ export function HoldingsGroup({ group }: { group: HoldingGroup }) {
                 <td className="px-2 text-right"><Pct value={h.day_change_pct} /></td>
               </tr>
               {open === rowKey(h) && (
-                <tr><td colSpan={COLUMNS.length + 1} className="bg-surface-alt px-6 py-3">
+                <tr><td colSpan={columns.length + 1} className="bg-surface-alt px-6 py-3">
                   <LotsTable instrumentId={h.instrument_id} accountId={h.account_id} />
                 </td></tr>
               )}
@@ -110,7 +115,7 @@ export function HoldingsGroup({ group }: { group: HoldingGroup }) {
                   aria-label={`${phoneOpen === rowKey(h) ? "Hide" : "Show"} lots for ${h.instrument_name}`}
                   className="-my-2.5 -mr-3.5 -ml-3 flex min-h-11 min-w-11 items-center justify-center text-muted"
                   onClick={() => setPhoneOpen(phoneOpen === rowKey(h) ? null : rowKey(h))}>{phoneOpen === rowKey(h) ? "▾" : "▸"}</button>
-                <Link to={`/instruments/${h.instrument_id}`} className={`font-medium ${link}`}>{h.instrument_name}</Link>
+                <Link to={`/instruments/${h.instrument_id}`} state={state} className={`font-medium ${link}`}>{h.instrument_name}</Link>
               </span>
               <span className="tabular-nums text-strong">{formatINR(h.market_value)}</span>
             </div>

@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { useAccounts, useCreateTransaction, useInstruments } from "../../api/queries";
+import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { SelectField, TextField } from "../../components/Field";
 import { errorMessage } from "../../components/States";
@@ -48,13 +49,11 @@ function NewTransactionForm({ onClose }: { onClose: () => void }) {
       ))}
       <TextField label="Notes" value={values.notes} onChange={(e) => set("notes", e.target.value)} />
       {create.isError && (
-        <p role="alert" className="whitespace-pre-line text-sm text-rose-700 dark:text-rose-400">{errorMessage(create.error)}</p>
+        <p role="alert" className="whitespace-pre-line text-sm text-loss">{errorMessage(create.error)}</p>
       )}
       <div className="flex justify-end gap-2 pt-1">
-        <button type="button" onClick={onClose}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
-        <button type="submit" disabled={create.isPending}
-          className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">Save</button>
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button variant="primary" type="submit" disabled={create.isPending}>Save</Button>
       </div>
     </form>
   );

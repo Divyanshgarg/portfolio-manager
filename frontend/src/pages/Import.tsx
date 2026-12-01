@@ -86,9 +86,9 @@ export default function Import() {
             <SelectField label="Account" value={accountId} options={options}
               onChange={(e) => pickAccount(e.target.value)} />
             <div>
-              <label htmlFor="holdings-file" className="text-sm font-medium">Holdings report (.xlsx)</label>
+              <label htmlFor="holdings-file" className="text-[11px] font-medium uppercase tracking-wide text-muted">Holdings report (.xlsx)</label>
               <input id="holdings-file" type="file" accept=".xlsx" onChange={pickFile}
-                className="mt-1 block w-full text-sm" />
+                className="mt-1 block w-full text-sm text-fg" />
             </div>
           </div>
         </Card>
@@ -100,7 +100,7 @@ export default function Import() {
         {commit.data ? (
           <Card>
             <p className="font-medium">Imported {commit.data.transaction_count} holdings</p>
-            <Link to="/holdings" className="mt-2 inline-block text-sm text-sky-700 underline dark:text-sky-400">
+            <Link to="/holdings" className="mt-2 inline-block text-sm text-accent underline">
               View holdings
             </Link>
           </Card>

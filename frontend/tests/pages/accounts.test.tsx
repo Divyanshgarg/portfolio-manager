@@ -41,7 +41,25 @@ describe("Accounts", () => {
     expect(within(holdings).queryByRole("link", { name: "Infosys" })).not.toBeInTheDocument();
     await screen.findByRole("table", { name: "Ledger" });
     expect(seen).toContain("?account_id=KUVERA");
-    expect(within(screen.getByRole("main")).getAllByText("₹1,34,701.59").length).toBeGreaterThan(0);
+    expect(within(screen.getByText("Current value", { selector: "p" }).closest("section")!).getByText("₹1,34,701.59")).toBeInTheDocument();
+    expect(within(holdings).queryByRole("columnheader", { name: "Account" })).not.toBeInTheDocument();
+  });
+
+  it("account page shows a dash for a null day change", async () => {
+    renderRoute("/accounts/KUVERA");
+
+    const stat = (await screen.findByText("Day's change")).closest("section")!;
+    expect(stat).toHaveTextContent("—");
+  });
+
+  it("account page tones a positive day change as a gain", async () => {
+    server.use(http.get(`${API}/portfolio/accounts`, () => HttpResponse.json([
+      { ...kuvera, day_change: "250.00", day_change_pct: "0.19" }, zerodha])));
+    renderRoute("/accounts/KUVERA");
+
+    const stat = (await screen.findByText("Day's change")).closest("section")!;
+    expect(within(stat).getByText("+₹250.00")).toHaveClass("text-gain");
+    expect(within(stat).getByText("+0.19%")).toHaveClass("text-gain");
   });
 
   it("back from account goes to Accounts", async () => {

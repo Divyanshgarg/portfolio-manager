@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type RefObject, useEffect, useId, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useAccounts, useInstruments } from "../api/queries";
 import { matches, type PanelRow } from "../lib/panel";
 
@@ -21,6 +21,7 @@ export interface Result {
 export function useSearch(query: string, shown: PanelRow[], held: PanelRow[], onQuery: (q: string) => void,
                           inputRef: RefObject<HTMLInputElement | null>) {
   const navigate = useNavigate();
+  const here = useLocation().pathname;
   const listId = useId();
   const [active, setActive] = useState(0);
   const { data: instruments } = useInstruments();
@@ -56,7 +57,12 @@ export function useSearch(query: string, shown: PanelRow[], held: PanelRow[], on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, results]);
 
-  const open = (r: Result) => { navigate(r.to); onQuery(""); inputRef.current?.blur(); };
+  const open = (r: Result) => {
+    // Instrument pages offer a way back to where the search was made.
+    navigate(r.to, r.to.startsWith("/instruments/") ? { state: { from: { to: here, label: "Search" } } } : undefined);
+    onQuery("");
+    inputRef.current?.blur();
+  };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {

@@ -58,7 +58,7 @@ export default function Account() {
         {holdings.isPending && <Skeleton className="h-32" />}
         {holdings.data && (rows.length === 0
           ? <EmptyState title="No holdings in this account" />
-          : <HoldingsGroup group={{ assetClass: id, label: account.name, marketValue: account.market_value, weightPct: null, rows }} />)}
+          : <HoldingsGroup hideAccount from={{ to: `/accounts/${id}`, label: account.name }} group={{ assetClass: id, label: account.name, marketValue: account.market_value, weightPct: null, rows }} />)}
         <Card title="Transactions"><TransactionsTable filters={{ account_id: id }} /></Card>
       </div>
     </>
