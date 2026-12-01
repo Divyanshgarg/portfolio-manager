@@ -54,7 +54,7 @@ def _run(ids: list[str], start: date, today: date) -> None:
         with SessionLocal() as session, make_client() as client:
             # Looked up on the module at call time, so tests can replace it.
             svc = build_price_service(session, client, today)
-            report = svc.backfill(start, today, instrument_ids=ids)
+            report = svc.backfill(start, today, force=True, instrument_ids=ids)
             lock_ledger_writes(session)
             try:
                 ValuationService(session).refresh_from(start, today)

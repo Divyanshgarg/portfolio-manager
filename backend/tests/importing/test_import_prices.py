@@ -33,6 +33,7 @@ class FakeService:
 
     def backfill(self, start, end, force=False, instrument_ids=None):
         self.calls.append((start, end, set(instrument_ids)))
+        self.force = force
         if self.error:
             raise self.error
         return self.report
@@ -60,6 +61,7 @@ def test_thread_backfills_the_given_ids_and_ends_the_state(monkeypatch, session)
     thread.join(10)
     assert not thread.is_alive()
     assert svc.calls == [(START, TODAY, {"INFY", "TCS"})]
+    assert svc.force is True  # days the fetch log settled must not be skipped
     assert REFRESH_STATE.running is False
     assert REFRESH_STATE.last_report.prices_written == 3
 
