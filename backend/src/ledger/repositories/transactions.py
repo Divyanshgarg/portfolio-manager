@@ -75,6 +75,11 @@ class TransactionRepository:
             Transaction.id.not_in(reversed_ids),
         )
 
+    def live_corporate_actions(self) -> list[Transaction]:
+        """Every live split and bonus, oldest first."""
+        stmt = self._live().where(Transaction.txn_type.in_(("SPLIT", "BONUS")))
+        return list(self.session.scalars(stmt.order_by(Transaction.trade_date, Transaction.id)))
+
     def live_in_account(self, account_id: str) -> list[Transaction]:
         stmt = self._live().where(Transaction.account_id == account_id)
         return list(self.session.scalars(stmt.order_by(Transaction.trade_date, Transaction.id)))

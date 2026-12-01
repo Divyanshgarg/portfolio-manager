@@ -14,6 +14,8 @@ export const summary: Summary = {
   unpriced: 0,
   stale: 0,
   adjusted: 0,
+  day_change: null,
+  day_change_pct: null,
   by_asset_class: [
     { asset_class: "EQUITY", market_value: "483090.00", weight_pct: "78.20" },
     { asset_class: "HYBRID", market_value: "134701.59", weight_pct: "21.80" },
@@ -21,7 +23,8 @@ export const summary: Summary = {
 };
 
 const base = { account_id: "ZERODHA", account_name: "Zerodha", stale: false, price_adjusted: false,
-               price_date: "2026-10-06" };
+               price_date: "2026-10-06",
+               prev_close: null, day_change: null, day_change_pct: null, avg_cost: null };
 
 export const holdings: Holding[] = [
   { ...base, instrument_id: "INFY", instrument_name: "Infosys", asset_class: "EQUITY",

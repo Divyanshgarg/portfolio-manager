@@ -252,9 +252,42 @@
             "title": "Asset Class",
             "type": "string"
           },
+          "avg_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Cost"
+          },
           "cost_basis": {
             "title": "Cost Basis",
             "type": "string"
+          },
+          "day_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Pct"
           },
           "instrument_id": {
             "title": "Instrument Id",
@@ -274,6 +307,17 @@
               }
             ],
             "title": "Market Value"
+          },
+          "prev_close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Close"
           },
           "price": {
             "anyOf": [
@@ -359,7 +403,11 @@
           "asset_class",
           "account_name",
           "unrealized_gain_pct",
-          "weight_pct"
+          "weight_pct",
+          "prev_close",
+          "day_change",
+          "day_change_pct",
+          "avg_cost"
         ],
         "title": "HoldingOut",
         "type": "object"
@@ -894,6 +942,28 @@
             "title": "Cost Basis",
             "type": "string"
           },
+          "day_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Pct"
+          },
           "latest_price_date": {
             "anyOf": [
               {
@@ -949,7 +1019,9 @@
           "unpriced",
           "stale",
           "adjusted",
-          "by_asset_class"
+          "by_asset_class",
+          "day_change",
+          "day_change_pct"
         ],
         "title": "PortfolioSummaryOut",
         "type": "object"

@@ -30,6 +30,10 @@ class DayChange:
     prev_close: Decimal
     change: Decimal
     change_pct: Decimal | None
+    # What `change` is a percentage of: the value of the position at the
+    # previous close (or at cost, for units bought on the day). Summed across
+    # holdings it gives the portfolio's day-change percentage.
+    base: Decimal
 
 
 def _price_factor(action: CorporateAction) -> Decimal:
@@ -64,14 +68,14 @@ def day_change(
         held * (close - adj)
         + sum((n.quantity * (close - n.cost_per_unit) for n in new_units), Decimal(0))
     )
-    base = held * adj + sum(
-        (n.quantity * n.cost_per_unit for n in new_units), Decimal(0)
+    base = money(
+        held * adj + sum((n.quantity * n.cost_per_unit for n in new_units), Decimal(0))
     )
-    return DayChange(price(adj), change, pct(change, money(base)))
+    return DayChange(price(adj), change, pct(change, base), base)
 
 
 def index_change(close: Decimal | None, prev_close: Decimal | None) -> DayChange | None:
     if close is None or prev_close is None:
         return None
     change = price(close - prev_close)
-    return DayChange(prev_close, change, pct(change, prev_close))
+    return DayChange(prev_close, change, pct(change, prev_close), prev_close)

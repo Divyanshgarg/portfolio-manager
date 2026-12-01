@@ -69,6 +69,9 @@ def test_summary_totals_and_percentages_are_computed_on_the_server(client):
             {"asset_class": "EQUITY", "market_value": "83614.00", "weight_pct": "94.15"},
             {"asset_class": "GOLD", "market_value": "5200.00", "weight_pct": "5.85"},
         ],
+        # Only HDFCBANK has two closes: 100 x (731 - 713) on 71300.
+        "day_change": "1800.00",
+        "day_change_pct": "2.52",
     }
 
 
@@ -170,3 +173,100 @@ def test_latest_price_date_is_the_newest_even_when_every_row_is_stale(book, clie
 
     assert body["stale"] == 3
     assert body["latest_price_date"] == "2026-09-18"
+
+
+def _holdings(client):
+    return {h["instrument_id"]: h for h in client.get("/holdings", params={"as_of": "2026-09-18"}).json()}
+
+
+def _new_stock(book, instrument_id, closes, buys, *, split=None):
+    """A fresh instrument with `buys` [(date, qty, price)], Thursday/Friday `closes`, and
+    an optional (date, ratio_from, ratio_to) split."""
+    book.add(make(instrument_id, instrument_id, "EQUITY"))
+    book.commit()
+    svc = LedgerService(book)
+    for on, qty, px in buys:
+        svc.book(account_id="ACC1", instrument_id=instrument_id, txn_type=TxnType.BUY,
+                 trade_date=on, quantity=Decimal(qty), price=Decimal(px))
+    if split:
+        on, a, b = split
+        svc.book(account_id="ACC1", instrument_id=instrument_id, txn_type=TxnType.SPLIT,
+                 trade_date=on, quantity=Decimal("0"), price=Decimal("0"), ratio_from=a, ratio_to=b)
+    prices = PriceRepository(book)
+    for on, close in zip((THURSDAY, FRIDAY), closes):
+        if close is not None:
+            prices.upsert(instrument_id, on, Decimal(close), "nse-udiff")
+    book.commit()
+
+
+def test_holdings_carry_day_change(book, client):
+    _new_stock(book, "ALPHA", ("700", "714"), [(THURSDAY, "10", "700")])
+
+    alpha = _holdings(client)["ALPHA"]
+
+    assert alpha["prev_close"] == "700.0000"
+    assert alpha["day_change"] == "140.00"
+    assert alpha["day_change_pct"] == "2.00"
+
+
+def test_buy_on_latest_close_date_uses_cost(book, client):
+    _new_stock(book, "ALPHA", ("700", "714"), [(FRIDAY, "10", "710")])
+
+    assert _holdings(client)["ALPHA"]["day_change"] == "40.00"
+
+
+def test_single_close_has_null_day_change(book, client):
+    _new_stock(book, "ALPHA", (None, "714"), [(THURSDAY, "10", "700")])
+
+    alpha = _holdings(client)["ALPHA"]
+
+    assert alpha["prev_close"] is None
+    assert alpha["day_change"] is None
+    assert alpha["day_change_pct"] is None
+
+
+def test_holdings_carry_avg_cost(book, client):
+    _new_stock(book, "ALPHA", ("700", "714"), [(date(2026, 9, 2), "10", "700"), (date(2026, 9, 3), "10", "720")])
+
+    assert _holdings(client)["ALPHA"]["avg_cost"] == "710.0000"
+
+
+def test_summary_sums_day_change(book, client):
+    """HDFCBANK 100 x (731 - 713) = 1800 on 71300; GOLDBEES 100 x (52 - 51) = 100 on 5100.
+    INFY has a single close, so it is left out of both the sum and the base."""
+    PriceRepository(book).upsert("GOLDBEES", THURSDAY, Decimal("51.00"), "nse-udiff")
+    book.commit()
+
+    body = client.get("/portfolio/summary", params={"as_of": "2026-09-18"}).json()
+
+    assert body["day_change"] == "1900.00"
+    assert body["day_change_pct"] == "2.49"
+
+
+def test_summary_day_change_is_null_when_nothing_has_one(client):
+    body = client.get("/portfolio/summary", params={"as_of": "2026-09-02"}).json()
+
+    assert body["day_change"] is None
+    assert body["day_change_pct"] is None
+
+
+def test_split_on_latest_day_has_no_false_loss(book, client):
+    _new_stock(book, "ALPHA", ("200", "101"), [(date(2026, 9, 1), "10", "200")], split=(FRIDAY, 1, 2))
+
+    alpha = _holdings(client)["ALPHA"]
+
+    assert alpha["quantity"] == "20.0000"
+    assert alpha["prev_close"] == "100.0000"
+    assert alpha["day_change"] == "20.00"
+
+
+def test_split_day_buy_keeps_its_own_cost(book, client):
+    """The replay rescales a same-day buy with the split: 5 @ 204 becomes 10 @ 102.
+    The 20 older units gain 20 x (101 - 100); the 10 new ones lose 10 x (101 - 102)."""
+    _new_stock(book, "ALPHA", ("200", "101"),
+               [(date(2026, 9, 1), "10", "200"), (FRIDAY, "5", "204")], split=(FRIDAY, 1, 2))
+
+    alpha = _holdings(client)["ALPHA"]
+
+    assert alpha["quantity"] == "30.0000"
+    assert alpha["day_change"] == "10.00"

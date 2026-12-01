@@ -488,14 +488,22 @@ export interface components {
             account_name: string;
             /** Asset Class */
             asset_class: string;
+            /** Avg Cost */
+            avg_cost: string | null;
             /** Cost Basis */
             cost_basis: string;
+            /** Day Change */
+            day_change: string | null;
+            /** Day Change Pct */
+            day_change_pct: string | null;
             /** Instrument Id */
             instrument_id: string;
             /** Instrument Name */
             instrument_name: string;
             /** Market Value */
             market_value: string | null;
+            /** Prev Close */
+            prev_close: string | null;
             /** Price */
             price: string | null;
             /** Price Adjusted */
@@ -697,6 +705,10 @@ export interface components {
             by_asset_class: components["schemas"]["ClassWeightOut"][];
             /** Cost Basis */
             cost_basis: string;
+            /** Day Change */
+            day_change: string | null;
+            /** Day Change Pct */
+            day_change_pct: string | null;
             /** Latest Price Date */
             latest_price_date: string | null;
             /** Market Value */

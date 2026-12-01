@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from typing import NamedTuple
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -74,6 +74,31 @@ class PriceRepository:
         )
         row = self.session.execute(stmt).first()
         return None if row is None else _stored(row)
+
+    def previous_closes(
+        self, points: Iterable[tuple[str, date]]
+    ) -> dict[str, StoredPrice]:
+        """For each (instrument_id, on), the latest price strictly before `on`.
+
+        One query for all of them. An instrument with nothing earlier is
+        absent from the result.
+        """
+        wanted = dict(points)
+        if not wanted:
+            return {}
+        rank = func.row_number().over(
+            partition_by=DailyPrice.instrument_id, order_by=DailyPrice.price_date.desc()
+        ).label("rank")
+        ranked = (
+            select(*_PRICE_COLUMNS, rank)
+            .where(or_(*(
+                and_(DailyPrice.instrument_id == instrument_id, DailyPrice.price_date < on)
+                for instrument_id, on in wanted.items()
+            )))
+            .subquery()
+        )
+        rows = self.session.execute(select(*ranked.c).where(ranked.c.rank == 1))
+        return {r.instrument_id: _stored(r) for r in rows}
 
     def history(self, instrument_id: str, start: date, end: date) -> list[StoredPrice]:
         stmt = (

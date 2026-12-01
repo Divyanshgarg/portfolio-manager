@@ -179,3 +179,30 @@ def test_list_all_instruments_is_ordered_by_name(seeded):
 
     names = [i.name for i in InstrumentRepository(seeded).list_all()]
     assert names == ["Aardvark Ltd", "HDFC Bank", "Zebra Ltd"]
+
+
+def test_previous_closes_returns_the_latest_price_strictly_before_each_date(seeded):
+    seeded.add(Instrument(id="INFY", name="Infosys", asset_class="EQUITY",
+                          valuation_method="MARKET_PRICE", currency="INR"))
+    seeded.commit()
+    repo = PriceRepository(seeded)
+    for instrument_id, closes in (("HDFCBANK", ("700", "710", "720")), ("INFY", ("1000", "1010", "1020"))):
+        for day, close in zip((16, 17, 18), closes):
+            repo.upsert(instrument_id, date(2026, 9, day), Decimal(close), "nse-udiff")
+    seeded.commit()
+
+    got = repo.previous_closes([("HDFCBANK", date(2026, 9, 18)), ("INFY", date(2026, 9, 17))])
+
+    assert got["HDFCBANK"].price_date == date(2026, 9, 17)
+    assert got["HDFCBANK"].close == Decimal("710.0000")
+    assert got["INFY"].price_date == date(2026, 9, 16)
+    assert got["INFY"].close == Decimal("1000.0000")
+
+
+def test_previous_closes_omits_instruments_with_nothing_earlier(seeded):
+    repo = PriceRepository(seeded)
+    repo.upsert("HDFCBANK", date(2026, 9, 18), Decimal("720"), "nse-udiff")
+    seeded.commit()
+
+    assert repo.previous_closes([("HDFCBANK", date(2026, 9, 18))]) == {}
+    assert repo.previous_closes([]) == {}

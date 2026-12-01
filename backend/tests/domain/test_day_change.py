@@ -30,6 +30,7 @@ def test_mixed_old_and_new_units():
     )
     assert result.change == D("25.00")
     assert result.change_pct == D("1.66")
+    assert result.base == D("1505.00")
 
 
 def test_split_day_adjusts_previous_close():
