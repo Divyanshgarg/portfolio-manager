@@ -9,6 +9,7 @@ from datetime import date
 from ledger.domain.enums import FetchOutcome
 from ledger.pricing.amfi import AmfiNavAdapter
 from ledger.pricing.base import PriceSourceError, Quote
+from ledger.pricing.bse import BseBhavcopyAdapter
 from ledger.pricing.mfapi import MfapiHistoryAdapter
 from ledger.pricing.nse import DayResult, NseBhavcopyAdapter
 from ledger.pricing.nse_indices import NseIndexAdapter
@@ -37,6 +38,18 @@ class FakeNse(NseBhavcopyAdapter):
             raise Interrupted(day)
         self.asked.append(day)
         return self.days.get(day, DayResult(FetchOutcome.NO_TRADING, {}))
+
+
+class FakeBse(BseBhavcopyAdapter):
+    def __init__(self, days=None):
+        super().__init__(None, today=TODAY)
+        self.days = days or {}
+        self.asked = []
+
+    def fetch_day(self, day):
+        self.asked.append(day)
+        # BSE publishes a file for every day it is asked about (trading days only).
+        return self.days.get(day, DayResult(FetchOutcome.OK, {}))
 
 
 class FakeAmfi(AmfiNavAdapter):
@@ -73,6 +86,10 @@ class FakeNseIndex(NseIndexAdapter):
 
 def nse_quote(isin, day, close):
     return Quote(isin, day, close, "nse-udiff")
+
+
+def bse_quote(isin, day, close):
+    return Quote(isin, day, close, "bse-udiff")
 
 
 def ok_day(*quotes):

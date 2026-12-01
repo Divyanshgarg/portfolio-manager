@@ -18,6 +18,7 @@ from ledger.domain.enums import FetchOutcome
 from ledger.models import Instrument
 from ledger.pricing.amfi import AmfiNavAdapter
 from ledger.pricing.base import Quote
+from ledger.pricing.bse import BseBhavcopyAdapter
 from ledger.pricing.mfapi import MfapiHistoryAdapter
 from ledger.pricing.nse import DayResult, NseBhavcopyAdapter
 from ledger.pricing.nse_indices import NseIndexAdapter, index_key
@@ -50,6 +51,7 @@ class FetchReport:
 class _Routes:
     nse: list[Instrument] = field(default_factory=list)
     amfi: list[Instrument] = field(default_factory=list)
+    bse: list[Instrument] = field(default_factory=list)
     index: list[Instrument] = field(default_factory=list)
     unroutable: list[Instrument] = field(default_factory=list)
 
@@ -69,9 +71,11 @@ class PriceService:
         mfapi: MfapiHistoryAdapter,
         today: date,
         pause: Callable[[], None] = lambda: None,
+        bse: BseBhavcopyAdapter | None = None,
     ) -> None:
         self.session = session
         self.nse, self.nse_index, self.amfi, self.mfapi = nse, nse_index, amfi, mfapi
+        self.bse = bse
         self.today = today
         self.pause = pause
         self.prices = PriceRepository(session)
@@ -82,12 +86,15 @@ class PriceService:
 
         NSE is asked first, so a listed ETF that also carries a scheme code
         is priced at its market close rather than its NAV. Then AMFI, then
-        NSE's index file.
+        NSE's index file. BSE takes only equities marked BSE; it is also the
+        fallback for NSE-marked ones NSE never prices (see `_bse_fallback`).
         """
         if self.nse.supports(instrument):
             return "nse"
         if self.amfi.supports(instrument):
             return "amfi"
+        if self.bse is not None and self.bse.supports(instrument):
+            return "bse"
         if self.nse_index.supports(instrument):
             return "nse-index"
         return None
@@ -98,6 +105,7 @@ class PriceService:
         window = _days(start, self.today)
         self._daily_files(self.nse, {i.isin: i.id for i in routes.nse}, window, report,
                           skip_settled=False)
+        self._bse_fallback(routes, window, report, skip_settled=False)
         self._amfi_latest(routes.amfi, report)
         self._daily_files(self.nse_index, self._index_keys(routes.index), window, report,
                           skip_settled=False)
@@ -112,6 +120,7 @@ class PriceService:
         days = _days(start, end)
         self._daily_files(self.nse, {i.isin: i.id for i in routes.nse}, days, report,
                           skip_settled=not force)
+        self._bse_fallback(routes, days, report, skip_settled=not force)
         self._fund_history(routes.amfi, start, end, report)
         self._daily_files(self.nse_index, self._index_keys(routes.index), days, report,
                           skip_settled=not force)
@@ -129,7 +138,8 @@ class PriceService:
         for instrument in InstrumentRepository(self.session).list_all():
             if instrument_ids is not None and instrument.id not in instrument_ids:
                 continue
-            target = {"nse": routes.nse, "amfi": routes.amfi, "nse-index": routes.index}.get(
+            target = {"nse": routes.nse, "amfi": routes.amfi, "bse": routes.bse,
+                      "nse-index": routes.index}.get(
                 self.route(instrument), routes.unroutable
             )
             target.append(instrument)
@@ -198,6 +208,30 @@ class PriceService:
             self.log.record(adapter.source, day, result.outcome, result.detail)
             self.session.commit()
 
+    def _bse_fallback(
+        self, routes: _Routes, days: list[date], report: FetchReport, *, skip_settled: bool
+    ) -> None:
+        """BSE's file, for equities marked BSE and NSE-marked ones NSE has never priced.
+
+        Runs after NSE, so an NSE price from this run counts. NSE's price is
+        never replaced: an instrument NSE has priced even once stays NSE's.
+        BSE serves a web page, not a 404, on a holiday, so only days NSE
+        logged as trading are asked about, or weekdays NSE has no record of.
+        """
+        if self.bse is None:
+            return
+        on_nse = self.prices.priced_by((i.id for i in routes.nse), "nse")
+        wanted = routes.bse + [i for i in routes.nse if i.id not in on_nse]
+        trading = [d for d in days if self._nse_traded(d)]
+        self._daily_files(self.bse, {i.isin: i.id for i in wanted}, trading, report,
+                          skip_settled=skip_settled)
+
+    def _nse_traded(self, day: date) -> bool:
+        outcome = self.log.outcome_for(self.nse.source, day)
+        if outcome is None:
+            return day.weekday() < 5
+        return outcome is FetchOutcome.OK
+
     def _amfi_latest(self, instruments: list[Instrument], report: FetchReport) -> None:
         if not instruments:
             return
@@ -235,6 +269,7 @@ def build_price_service(session: Session, client: httpx.Client, today: date) -> 
     return PriceService(
         session,
         nse=NseBhavcopyAdapter(client, today=today),
+        bse=BseBhavcopyAdapter(client, today=today),
         amfi=AmfiNavAdapter(client),
         mfapi=MfapiHistoryAdapter(client),
         nse_index=NseIndexAdapter(client, today=today),

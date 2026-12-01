@@ -91,6 +91,16 @@ class PriceRepository:
         """The newest price date stored for any instrument, or None with no prices."""
         return self.session.scalar(select(func.max(DailyPrice.price_date)))
 
+    def priced_by(self, instrument_ids: Iterable[str], source_prefix: str) -> set[str]:
+        """Which of these instruments have any price from a source starting with the prefix."""
+        ids = list(instrument_ids)
+        if not ids:
+            return set()
+        stmt = select(DailyPrice.instrument_id).distinct().where(
+            DailyPrice.instrument_id.in_(ids), DailyPrice.source.startswith(source_prefix)
+        )
+        return set(self.session.scalars(stmt))
+
     def up_to(self, instrument_ids: Iterable[str], end: date) -> list[StoredPrice]:
         """Every stored price for these instruments on or before `end`.
 

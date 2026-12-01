@@ -60,14 +60,15 @@ def _keep(found: dict[str, tuple[str, Quote]], series: str, quote: Quote) -> Non
         found[quote.key] = (series, quote)
 
 
-def parse_udiff(text: str) -> dict[str, Quote]:
+def parse_udiff(text: str, source: str = UDIFF_SOURCE) -> dict[str, Quote]:
+    """UDiFF is the exchanges' common format: BSE's bhavcopy reads the same way."""
     found: dict[str, tuple[str, Quote]] = {}
     for row in _reader(text, _UDIFF_COLUMNS):
         isin, close = _cell(row, "ISIN"), positive_price(_cell(row, "ClsPric"))
         if not isin or close is None:
             continue
         trade_date = date.fromisoformat(_cell(row, "TradDt"))
-        _keep(found, _cell(row, "SctySrs"), Quote(isin, trade_date, close, UDIFF_SOURCE))
+        _keep(found, _cell(row, "SctySrs"), Quote(isin, trade_date, close, source))
     return {isin: quote for isin, (_, quote) in found.items()}
 
 
@@ -116,6 +117,9 @@ class NseArchiveClient:
     day means "no trading" while a 404 for today means "not published yet".
     """
 
+    # Sent with each request, on top of the shared client's own headers.
+    request_headers: dict[str, str] | None = None
+
     def __init__(
         self,
         client: httpx.Client,
@@ -144,7 +148,7 @@ class NseArchiveClient:
         """
         for attempt in range(1, self.attempts + 1):
             try:
-                response = self.client.get(url)
+                response = self.client.get(url, headers=self.request_headers)
             except httpx.TransportError:
                 if attempt == self.attempts:
                     raise
