@@ -1,5 +1,53 @@
 @import "tailwindcss";
 
-@theme {
+/* `dark:` follows the `dark` class on <html> (set by theme-init.js / lib/theme.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Light values; hex tuned from the spec table where needed for WCAG AA text contrast
+   (muted, accent, brand, gain on light; muted on surface-alt and loss on dark). */
+:root {
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --surface-alt: #f9f9f9;
+  --line: #eeeeee;
+  --fg: #444444;
+  --strong: #222222;
+  --muted: #666666;
+  --accent: #2f6db8;
+  --brand: #c8431a;
+  --gain: #15803d;
+  --loss: #dc2626;
+}
+
+html.dark {
+  --canvas: #191919;
+  --surface: #1f1f1f;
+  --surface-alt: #262626;
+  --line: #333333;
+  --fg: #e6e6e6;
+  --strong: #ffffff;
+  --muted: #9a9a9a;
+  --accent: #4a90e2;
+  --brand: #ff6b3d;
+  --gain: #22c55e;
+  --loss: #f46a6a;
+}
+
+@theme inline {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-strong: var(--strong);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-brand: var(--brand);
+  --color-gain: var(--gain);
+  --color-loss: var(--loss);
+}
+
+html {
+  font-size: 13px;
 }

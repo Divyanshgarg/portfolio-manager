@@ -34,3 +34,8 @@ describe("the money rule", () => {
     expect(await ruleIds("export const x = Number('1.5');", "tests/example.test.ts")).toEqual([]);
   });
 });
+
+describe("design tokens", () => {
+  // Task 11 turns this on once every page is migrated off raw palette classes.
+  it.todo("src/**/*.tsx uses no raw /\\b(slate|sky|emerald|rose)-\\d{2,3}\\b/ colour classes");
+});
