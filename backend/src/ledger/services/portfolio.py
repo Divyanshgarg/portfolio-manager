@@ -88,6 +88,15 @@ class OpenLot:
     is_bonus: bool
 
 
+def _day_total(changes: list[DayChange]) -> tuple[Decimal | None, Decimal | None]:
+    """The summed day change and its percentage of the summed base; both None
+    when no holding has a change. Shared by the portfolio and each account."""
+    if not changes:
+        return None, None
+    change = money(sum((c.change for c in changes), ZERO))
+    return change, pct(change, money(sum((c.base for c in changes), ZERO)))
+
+
 class PortfolioService:
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -149,8 +158,7 @@ class PortfolioService:
         total = summarize(values, as_of)
         classes = {i.id: i.asset_class for i in InstrumentRepository(self.session).list_all()}
         dates = [v.price_date for v in values if v.market_value is not None]
-        changes = [c for _, c in pairs if c is not None]
-        change = money(sum((c.change for c in changes), ZERO)) if changes else None
+        change, change_pct = _day_total([c for _, c in pairs if c is not None])
         return Summary(
             as_of=as_of,
             market_value=total.market_value,
@@ -164,10 +172,7 @@ class PortfolioService:
             adjusted=total.adjusted,
             by_asset_class=allocation(values, classes),
             day_change=change,
-            day_change_pct=(
-                None if change is None
-                else pct(change, money(sum((c.base for c in changes), ZERO)))
-            ),
+            day_change_pct=change_pct,
         )
 
     def holdings(self, as_of: date) -> list[Holding]:
@@ -211,8 +216,7 @@ class PortfolioService:
             pairs = by_account.get(account.id, [])
             values = tuple(v for v, _ in pairs)
             total = summarize(values, as_of)
-            changes = [c for _, c in pairs if c is not None]
-            change = money(sum((c.change for c in changes), ZERO)) if changes else None
+            change, change_pct = _day_total([c for _, c in pairs if c is not None])
             rows.append(AccountSummary(
                 account_id=account.id,
                 name=account.name,
@@ -225,10 +229,7 @@ class PortfolioService:
                 unrealized_gain=total.unrealized_gain,
                 unrealized_gain_pct=pct(total.unrealized_gain, priced_cost(values)),
                 day_change=change,
-                day_change_pct=(
-                    None if change is None
-                    else pct(change, money(sum((c.base for c in changes), ZERO)))
-                ),
+                day_change_pct=change_pct,
             ))
         return sorted(rows, key=lambda r: (not r.is_active, -r.market_value, r.name))
 

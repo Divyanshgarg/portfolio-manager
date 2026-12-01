@@ -322,6 +322,9 @@ def test_accounts_summary_lists_every_account(book, client):
         Account(id="ACC4", name="Archive", institution="HDFC", account_type="BANK"),
     ])
     book.commit()
+    LedgerService(book).book(account_id="ACC2", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+                             trade_date=date(2026, 9, 1), quantity=Decimal("1000"), price=Decimal("700.00"))
+    book.commit()
 
     rows = _accounts(client)
 
@@ -334,7 +337,9 @@ def test_accounts_summary_lists_every_account(book, client):
         "unrealized_gain": "0.00", "unrealized_gain_pct": None,
         "day_change": None, "day_change_pct": None,
     }
+    # Inactive sorts last although it is worth more than every other account.
     assert rows[3]["is_active"] is False
+    assert Decimal(rows[3]["market_value"]) > Decimal(rows[0]["market_value"])
 
 
 def test_accounts_summary_totals_match_holdings(book, client):
@@ -347,6 +352,10 @@ def test_accounts_summary_totals_match_holdings(book, client):
         "unrealized_gain": "3814.00", "unrealized_gain_pct": "4.49",
         "day_change": "1800.00", "day_change_pct": "2.52",
     }
+    summary = client.get("/portfolio/summary", params={"as_of": "2026-09-18"}).json()
+    assert acc1["market_value"] == summary["market_value"]
+    assert acc1["day_change"] == summary["day_change"]
+    assert acc1["day_change_pct"] == summary["day_change_pct"]
 
 
 def test_accounts_summary_splits_holdings_between_accounts(book, client):
