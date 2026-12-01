@@ -10,6 +10,7 @@ from ledger.api.routers import (
     accounts,
     imports,
     instruments,
+    market,
     portfolio,
     positions,
     prices,
@@ -45,6 +46,7 @@ def create_app(api_prefix: str = "", static_dir: Path | None = None) -> FastAPI:
     api.include_router(refresh_status.router)
     api.include_router(prices.router)
     api.include_router(portfolio.router)
+    api.include_router(market.router)
     app.include_router(api)
 
     if static_dir is not None:

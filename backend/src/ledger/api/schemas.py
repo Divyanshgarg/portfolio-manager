@@ -360,3 +360,17 @@ class ImportBatchOut(BaseModel):
     undone_at: datetime | None
     # BUYs the import booked; reversals of them are not counted.
     transaction_count: int
+
+
+class TickerOut(BaseModel):
+    instrument_id: str
+    name: str
+    close: Decimal | None
+    prev_close: Decimal | None
+    price_date: date | None
+    change: Decimal | None
+    change_pct: Decimal | None
+
+    @field_serializer("close", "prev_close", "change", "change_pct")
+    def _optional_decimal_as_string(self, v: Decimal | None) -> str | None:
+        return None if v is None else str(v)

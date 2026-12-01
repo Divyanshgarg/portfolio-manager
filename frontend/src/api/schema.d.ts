@@ -206,6 +206,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/market/ticker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ticker
+         * @description Each tracked index's latest close and its change from the close before.
+         *
+         *     NIFTY 50 comes first, then the rest by name. An index with no price, or
+         *     only one, is listed with nulls where the figures are unknown.
+         */
+        get: operations["ticker_market_ticker_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portfolio/accounts": {
         parameters: {
             query?: never;
@@ -833,6 +856,23 @@ export interface components {
             /** Symbol */
             symbol: string;
         };
+        /** TickerOut */
+        TickerOut: {
+            /** Change */
+            change: string | null;
+            /** Change Pct */
+            change_pct: string | null;
+            /** Close */
+            close: string | null;
+            /** Instrument Id */
+            instrument_id: string;
+            /** Name */
+            name: string;
+            /** Prev Close */
+            prev_close: string | null;
+            /** Price Date */
+            price_date: string | null;
+        };
         /** TransactionCreate */
         TransactionCreate: {
             /** Account Id */
@@ -1329,6 +1369,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ticker_market_ticker_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TickerOut"][];
                 };
             };
         };

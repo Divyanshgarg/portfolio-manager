@@ -1292,6 +1292,85 @@
         "title": "SkippedRowOut",
         "type": "object"
       },
+      "TickerOut": {
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prev_close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Close"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "name",
+          "close",
+          "prev_close",
+          "price_date",
+          "change",
+          "change_pct"
+        ],
+        "title": "TickerOut",
+        "type": "object"
+      },
       "TransactionCreate": {
         "properties": {
           "account_id": {
@@ -2222,6 +2301,32 @@
         "summary": "Open Lots",
         "tags": [
           "portfolio"
+        ]
+      }
+    },
+    "/market/ticker": {
+      "get": {
+        "description": "Each tracked index's latest close and its change from the close before.\n\nNIFTY 50 comes first, then the rest by name. An index with no price, or\nonly one, is listed with nulls where the figures are unknown.",
+        "operationId": "ticker_market_ticker_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TickerOut"
+                  },
+                  "title": "Response Ticker Market Ticker Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ticker",
+        "tags": [
+          "market"
         ]
       }
     },
