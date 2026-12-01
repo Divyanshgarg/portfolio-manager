@@ -47,7 +47,7 @@ class Sidecar:
         # Point every outbound request at a dead port: nothing leaves the machine.
         env.update(HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
                    ALL_PROXY="http://127.0.0.1:9", NO_PROXY="127.0.0.1,localhost",
-                   LEDGER_FAST_RETRIES="1")  # no retry backoff or pacing: fail fast
+                   LEDGER_TEST_NO_BACKOFF="tests-only-unsafe")  # no retry backoff or pacing: fail fast
         home.parent.mkdir(parents=True, exist_ok=True)
         self.stderr = open(home.parent / f"{home.name}-stderr-{time.monotonic_ns()}.txt", "w")
         self.proc = subprocess.Popen(

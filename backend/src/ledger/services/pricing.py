@@ -30,6 +30,8 @@ from ledger.repositories.prices import FetchLogRepository, PriceRepository
 # seven requests are cheap next to missing a day for a newly added instrument.
 LATEST_WINDOW_DAYS = 7
 PAUSE_SECONDS = 0.5
+NO_BACKOFF_ENV = "LEDGER_TEST_NO_BACKOFF"
+NO_BACKOFF_VALUE = "tests-only-unsafe"
 _SETTLED = (FetchOutcome.OK, FetchOutcome.NO_TRADING)
 
 
@@ -268,10 +270,12 @@ class PriceService:
 def build_price_service(session: Session, client: httpx.Client, today: date) -> PriceService:
     """The service wired to the real sources, pausing between requests.
 
-    LEDGER_FAST_RETRIES=1 drops the pacing and retry backoff to zero. It exists
-    for tests that point the sources at a dead port; unset, nothing changes.
     """
-    fast = os.environ.get("LEDGER_FAST_RETRIES") == "1"
+    # Exists solely for the sidecar test, which launches a subprocess against a
+    # dead port and cannot inject arguments. It drops pacing and retry backoff
+    # to zero, which against live NSE/BSE would hammer them. Never set it in a
+    # real deployment; only this exact value counts.
+    fast = os.environ.get(NO_BACKOFF_ENV) == NO_BACKOFF_VALUE
     retry = {"backoff_seconds": 0.0} if fast else {}
     return PriceService(
         session,
