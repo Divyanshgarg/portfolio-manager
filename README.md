@@ -59,8 +59,11 @@ docker compose down        # add -v to delete the database volume too
 make app        # frontend, Postgres, the sidecar, its smoke test, then Ledger.app and a .dmg
 ```
 
-`make app` runs `scripts/build_app.sh` and ends by printing the `.dmg` path, under
-`desktop/src-tauri/target/release/bundle/dmg/`. It needs Rust (`cargo`), the Tauri
+`make app` runs `scripts/build_app.sh`, installs the verified `Ledger.app` into
+`/Applications` (replacing the older copy), and ends by printing the `.dmg` path, under
+`desktop/src-tauri/target/release/bundle/dmg/`. Quit Ledger first: the install step
+refuses to replace a running app. `LEDGER_INSTALL=0 make app` builds without
+installing, which is also the default when `CI` is set. It needs Rust (`cargo`), the Tauri
 CLI (`cargo install tauri-cli --version '^2' --locked`), npm, and the virtualenv with
 the desktop extra: `.venv/bin/pip install -c constraints.txt -e '.[desktop]'`. The
 Postgres zip is downloaded once and kept in `build/postgres-cache/`. The build fails if
@@ -398,7 +401,7 @@ make test-backend   # just the backend (ruff, then .venv/bin/pytest)
 make test-frontend  # just the frontend lint, typecheck and unit tests
 make e2e            # Playwright against ledger_e2e
 make openapi        # regenerate the API snapshot and the frontend types
-make app            # build Ledger.app and the .dmg (see "Build the Mac app")
+make app            # build Ledger.app and the .dmg, install to /Applications (see "Build the Mac app")
 ```
 
 The backend suite runs against its own `ledger_test` database, created on first run,

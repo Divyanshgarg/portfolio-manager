@@ -10,7 +10,7 @@ decide, in writing, why it can ship) before tagging.
 - Bump `version` in `desktop/src-tauri/tauri.conf.json` to the tag you will push,
   without the `v` (tag `v0.2.0-rc1` needs `"version": "0.2.0-rc1"`).
   **Expected:** the CI `release` job refuses to run on a tag that does not match.
-- `make app`.
+- `LEDGER_INSTALL=0 make app` (leaves the `/Applications` copy alone).
   **Expected:** `smoke: ok`, two `ok: ... matches dist/ledger-desktop; postgres
   signature valid; app seal valid` lines (one for `Ledger.app`, one for the copy
   inside the `.dmg`),
