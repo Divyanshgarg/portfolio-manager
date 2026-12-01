@@ -312,7 +312,7 @@ name).
 
 1. In Zerodha Console, go to Portfolio → Holdings and download the `.xlsx`.
 2. In the app, open Transactions → Import. Pick an empty demat account and the
-   file.
+   file. A Zerodha client can be imported into only one account at a time.
 3. Review the preview. Instruments the ledger has not seen yet are created; you
    can change their asset class before importing. Warnings are things worth a
    look but do not stop the import; blockers do, and each one says what to fix.
