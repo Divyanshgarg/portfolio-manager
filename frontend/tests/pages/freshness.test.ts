@@ -35,6 +35,19 @@ describe("fetchOutcome", () => {
     });
   });
 
+  it("names instruments by their name when it is known, and by id otherwise", () => {
+    const outcome = fetchOutcome(
+      { ...f.fetchReport, unmatched: ["9f1c", "LOST"], unroutable: ["2b7e"] },
+      { "9f1c": "National Stock Exchange of India", "2b7e": "Sovereign Gold Bond" },
+    );
+
+    expect(outcome.problems).toEqual([
+      "No price found for National Stock Exchange of India",
+      "No price found for LOST",
+      "No price source for Sovereign Gold Bond",
+    ]);
+  });
+
   it("lists warnings as problems in the warning tone", () => {
     const out = fetchOutcome({ ...f.fetchReport, failures: [], warnings: ["conflicting closes for: Nifty 50"] });
 

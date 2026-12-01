@@ -1,4 +1,4 @@
-import { useFetchPrices, useRefreshStatus } from "../../api/queries";
+import { useFetchPrices, useInstruments, useRefreshStatus } from "../../api/queries";
 import { errorMessage } from "../../components/States";
 import { fetchOutcome } from "./freshness";
 
@@ -9,7 +9,9 @@ export function RefreshPrices() {
   const busy = refresh.isPending || (status.data?.running ?? false);
   // This page's own press is newer than whatever the server last reported.
   const report = refresh.data ?? status.data?.last_report ?? null;
-  const outcome = report ? fetchOutcome(report) : null;
+  const instruments = useInstruments();
+  const names = Object.fromEntries((instruments.data ?? []).map((i) => [i.id, i.name]));
+  const outcome = report ? fetchOutcome(report, names) : null;
   return (
     <div className="flex flex-col items-end gap-2">
       <button type="button" onClick={() => refresh.mutate()} disabled={busy}

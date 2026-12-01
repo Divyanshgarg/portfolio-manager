@@ -12,13 +12,17 @@ export function freshnessParts(s: Summary): { headline: string; warnings: string
   return { headline, warnings };
 }
 
-export function fetchOutcome(r: FetchReport): { tone: "ok" | "warning"; text: string; problems: string[] } {
+/** `names` maps instrument id to name; an id it lacks is shown as is. */
+export function fetchOutcome(
+  r: FetchReport, names: Record<string, string> = {},
+): { tone: "ok" | "warning"; text: string; problems: string[] } {
   const n = r.prices_written;
+  const named = (id: string) => names[id] ?? id;
   const problems = [
     ...r.failures,
     ...r.warnings,
-    ...r.unmatched.map((id) => `No price found for ${id}`),
-    ...r.unroutable.map((id) => `No price source for ${id}`),
+    ...r.unmatched.map((id) => `No price found for ${named(id)}`),
+    ...r.unroutable.map((id) => `No price source for ${named(id)}`),
   ];
   return { tone: problems.length ? "warning" : "ok", text: `Stored ${n} price${n === 1 ? "" : "s"}`, problems };
 }
