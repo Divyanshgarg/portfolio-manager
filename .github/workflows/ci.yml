@@ -16,7 +16,12 @@ env:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest (26.04) no longer packages postgresql-16, which the
+    # desktop lifecycle tests need to match the bundled Postgres major version.
+    runs-on: ubuntu-24.04
+    env:
+      # The desktop lifecycle tests run their own scratch clusters with these binaries.
+      LEDGER_PG_BIN: /usr/lib/postgresql/16/bin
     services:
       postgres:
         image: postgres:16-alpine
@@ -50,8 +55,21 @@ jobs:
       - name: Install frontend
         run: npm ci
         working-directory: frontend
+      - name: Install Postgres 16 server binaries
+        run: |
+          if [ -x "$LEDGER_PG_BIN/initdb" ]; then
+            "$LEDGER_PG_BIN/postgres" --version
+            exit 0
+          fi
+          # Binaries only: no "main" cluster, which would fight the service for :5432.
+          sudo mkdir -p /etc/postgresql-common/createcluster.d
+          echo 'create_main_cluster = false' \
+            | sudo tee /etc/postgresql-common/createcluster.d/ledger-ci.conf
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-16
+          "$LEDGER_PG_BIN/postgres" --version
       - run: .venv/bin/alembic upgrade head
-      - run: .venv/bin/ruff check backend
+      - run: .venv/bin/ruff check backend scripts
       - run: .venv/bin/pytest
 
   frontend:
@@ -130,3 +148,62 @@ jobs:
             frontend/playwright-report/
             frontend/test-results/
           if-no-files-found: warn
+
+  release:
+    # A tag v* builds the Mac app and publishes the .dmg as a GitHub release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [backend, frontend, e2e]
+    runs-on: macos-14 # arm64, like the app
+    permissions:
+      contents: write # gh release create; the rest of the workflow stays read-only
+    env:
+      # The prebuilt CLI from npm, same version as Cargo.lock's tauri; compiling
+      # tauri-cli with cargo install would add minutes to every cold release.
+      TAURI_CLI: tauri
+      LEDGER_PG_CACHE: ${{ github.workspace }}/.cache/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the app version
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("desktop/src-tauri/tauri.conf.json"))["version"])')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match tauri.conf.json version $version"
+            exit 1
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install backend
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -c constraints.txt -e '.[desktop]'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend
+        run: npm ci
+        working-directory: frontend
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+      - name: Install the Tauri CLI
+        run: npm install --global @tauri-apps/cli@2.13.0
+      - name: Cache the Postgres download
+        uses: actions/cache@v4
+        with:
+          path: .cache/postgres
+          key: postgres-zip-${{ hashFiles('desktop/postgres.lock.json') }}
+      - run: make app
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dmg=$(ls desktop/src-tauri/target/release/bundle/dmg/*.dmg)
+          prerelease=()
+          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "$dmg" --generate-notes "${prerelease[@]}"

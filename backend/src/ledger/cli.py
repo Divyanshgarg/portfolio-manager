@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 
 import typer
 
@@ -16,6 +17,8 @@ prices_app = typer.Typer(help="Fetch market prices into the price store.")
 app.add_typer(prices_app, name="prices")
 valuations_app = typer.Typer(help="The materialised daily valuation series.")
 app.add_typer(valuations_app, name="valuations")
+desktop_app = typer.Typer(help="The Mac desktop app.")
+app.add_typer(desktop_app, name="desktop")
 
 _DATE = ["%Y-%m-%d"]
 
@@ -132,6 +135,49 @@ def valuations_rebuild(
         session.commit()
     span = f" from {report.start} to {report.end}" if report.start else ""
     typer.echo(f"days={report.days} rows={report.rows}{span}")
+
+
+@desktop_app.command("run")
+def desktop_run(
+    parent_pid: int | None = typer.Option(
+        None, "--parent-pid", help="Shut down when this process (the app's shell) exits"
+    ),
+) -> None:
+    """Run the desktop sidecar: private Postgres, migrations, API and UI on loopback.
+
+    Prints `ready <port>` or one `error ...` line on stdout (exit code 3 after an error).
+    """
+    from ledger.desktop.sidecar import main
+
+    raise typer.Exit(code=main(parent_pid))
+
+
+@desktop_app.command("import-dump")
+def desktop_import_dump(
+    file: Path = typer.Argument(..., help="A `pg_dump -Fc` of an existing ledger database"),
+) -> None:
+    """Move an existing ledger into the app, once. Run it with Ledger closed.
+
+    Refused if the app already holds any data; nothing is merged or synced.
+    """
+    from ledger.desktop import importer
+    from ledger.desktop.paths import app_paths
+    from ledger.desktop.postgres import AlreadyRunning
+
+    try:
+        summary = importer.import_dump(app_paths(), file)
+    except importer.NotEmpty:
+        typer.echo("The app already has data; import refused.", err=True)
+        raise typer.Exit(code=1) from None
+    except AlreadyRunning:
+        typer.echo("Close Ledger first.", err=True)
+        raise typer.Exit(code=1) from None
+    except importer.ImportFailed as e:
+        typer.echo(f"Import failed: {e}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(
+        f"imported transactions={summary.transactions} valuation_rows={summary.valuation_rows}"
+    )
 
 
 if __name__ == "__main__":

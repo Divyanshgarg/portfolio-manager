@@ -17,7 +17,9 @@ if config.config_file_name is not None:
 from ledger.config import settings  # noqa: E402  (after logging setup)
 from ledger.models import Base  # noqa: E402
 
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# A URL set in code (the desktop app's upgrade_safely) wins; alembic.ini leaves it empty.
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", settings.database_url)
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,

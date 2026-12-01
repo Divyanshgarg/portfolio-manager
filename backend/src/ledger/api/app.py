@@ -1,4 +1,8 @@
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ledger.api.errors import register_db_error_handlers
@@ -8,12 +12,13 @@ from ledger.api.routers import (
     portfolio,
     positions,
     prices,
+    refresh_status,
     transactions,
     valuations,
 )
 
 
-def create_app() -> FastAPI:
+def create_app(api_prefix: str = "", static_dir: Path | None = None) -> FastAPI:
     app = FastAPI(title="Ledger — personal portfolio manager", version="0.1.0")
     # DNS-rebinding guard: the API is loopback-only with no login, so refuse any
     # request whose Host is not a loopback name ("testserver" is TestClient's).
@@ -23,18 +28,38 @@ def create_app() -> FastAPI:
 
     register_db_error_handlers(app)
 
-    @app.get("/health", tags=["meta"])
+    api = APIRouter(prefix=api_prefix)
+
+    @api.get("/health", tags=["meta"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    app.include_router(accounts.router)
-    app.include_router(instruments.router)
-    app.include_router(transactions.router)
-    app.include_router(positions.router)
-    app.include_router(valuations.router)
-    app.include_router(prices.router)
-    app.include_router(portfolio.router)
+    api.include_router(accounts.router)
+    api.include_router(instruments.router)
+    api.include_router(transactions.router)
+    api.include_router(positions.router)
+    api.include_router(valuations.router)
+    # Before prices: its GET /prices/{instrument_id} would take "refresh-status".
+    api.include_router(refresh_status.router)
+    api.include_router(prices.router)
+    api.include_router(portfolio.router)
+    app.include_router(api)
+
+    if static_dir is not None:
+        _serve_ui(app, static_dir, api_prefix.strip("/"))
     return app
+
+
+def _serve_ui(app: FastAPI, static_dir: Path, api_segment: str) -> None:
+    """Serve the built UI: /assets as static files, anything else falls back to index.html."""
+    app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+
+    # Registered last so it never shadows an API route.
+    @app.get("/{path:path}", include_in_schema=False)
+    def ui(path: str) -> FileResponse:
+        if api_segment and (path == api_segment or path.startswith(api_segment + "/")):
+            raise HTTPException(status_code=404)
+        return FileResponse(static_dir / "index.html")
 
 
 app = create_app()

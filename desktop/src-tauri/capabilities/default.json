@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The bundled loading/error page only: read the startup status and open the logs folder. No `remote` entry, so the sidecar's http://127.0.0.1 origin gets no IPC at all.",
+  "windows": ["main"],
+  "permissions": ["allow-status", "allow-open-logs"]
+}

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as f from "../msw/fixtures";
 import { API } from "../msw/handlers";
 import { server } from "../msw/server";
+import { QueryClient } from "@tanstack/react-query";
 import { renderRoute } from "../render";
 
 function captureValuationRequests() {
@@ -89,6 +90,118 @@ describe("Dashboard", () => {
     expect(screen.getByRole("button", { name: "Refreshing…" })).toBeDisabled();
     expect(await screen.findByRole("status")).toHaveTextContent("Stored 12 prices");
     expect(screen.getByRole("button", { name: "Refresh prices" })).toBeEnabled();
+  });
+
+  it("shows nothing new when no refresh has run (as under make dev)", async () => {
+    renderRoute("/");
+
+    expect(await screen.findByRole("button", { name: "Refresh prices" })).toBeEnabled();
+    await screen.findByText("Prices as of 06 Oct 2026");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("shows the launch refresh running, then its report, and reloads the figures", async () => {
+    const answers = [
+      { running: true, last_report: null },
+      { running: false, last_report: { ...f.fetchReport, prices_written: 7 } },
+    ];
+    let statusCalls = 0;
+    let summaryCalls = 0;
+    server.use(
+      http.get(`${API}/prices/refresh-status`, () =>
+        HttpResponse.json(answers[Math.min(statusCalls++, answers.length - 1)])),
+      http.get(`${API}/portfolio/summary`, () => {
+        summaryCalls++;
+        return HttpResponse.json(f.summary);
+      }),
+    );
+    renderRoute("/");
+
+    const button = await screen.findByRole("button", { name: "Refreshing…" });
+    expect(button).toBeDisabled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    // The next poll, 2 s later, finds it done.
+    expect(await screen.findByRole("status", {}, { timeout: 4000 }))
+      .toHaveTextContent("Stored 7 prices");
+    expect(screen.getByRole("button", { name: "Refresh prices" })).toBeEnabled();
+    await waitFor(() => expect(summaryCalls).toBeGreaterThanOrEqual(2));
+    expect(statusCalls).toBe(2); // polling stopped once idle
+  }, 10000);
+
+  it("shows a finished launch refresh's report on load", async () => {
+    server.use(http.get(`${API}/prices/refresh-status`, () =>
+      HttpResponse.json({ running: false,
+                          last_report: { ...f.fetchReport, failures: ["amfi: offline"] } })));
+    renderRoute("/");
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Warning:");
+    expect(status).toHaveTextContent("amfi: offline");
+    expect(screen.getByRole("button", { name: "Refresh prices" })).toBeEnabled();
+  });
+
+  it("shows the button's own result over an earlier launch report", async () => {
+    server.use(http.get(`${API}/prices/refresh-status`, () =>
+      HttpResponse.json({ running: false,
+                          last_report: { ...f.fetchReport, prices_written: 3 } })));
+    renderRoute("/");
+    expect(await screen.findByRole("status")).toHaveTextContent("Stored 3 prices");
+
+    await userEvent.click(screen.getByRole("button", { name: "Refresh prices" }));
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Stored 12 prices"));
+  });
+
+  it("shows the button's newer result, not the launch report, after leaving and returning", async () => {
+    let status = { running: false, last_report: { ...f.fetchReport, failures: ["amfi: offline"] } };
+    server.use(
+      http.get(`${API}/prices/refresh-status`, () => HttpResponse.json(status)),
+      http.post(`${API}/prices/fetch`, () => {
+        status = { running: false, last_report: { ...f.fetchReport, prices_written: 9 } };
+        return HttpResponse.json(status.last_report);
+      }),
+    );
+    // As in main.tsx: a 30 s staleTime and the default gcTime, so the cached status survives.
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const { router } = renderRoute("/", qc);
+    expect(await screen.findByRole("status")).toHaveTextContent("amfi: offline");
+
+    await userEvent.click(screen.getByRole("button", { name: "Refresh prices" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Stored 9 prices"));
+    await router.navigate("/holdings");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Refresh prices" }))
+      .not.toBeInTheDocument());
+    await router.navigate("/");
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Stored 9 prices"));
+    expect(screen.getByRole("status")).not.toHaveTextContent("Warning:");
+    qc.clear();
+  });
+
+  it("does not show an older report next to a failed press's error after returning", async () => {
+    let status = { running: false, last_report: { ...f.fetchReport, prices_written: 3 } };
+    server.use(
+      http.get(`${API}/prices/refresh-status`, () => HttpResponse.json(status)),
+      http.post(`${API}/prices/fetch`, () => {
+        status = { running: false, last_report: { ...f.fetchReport, prices_written: 0,
+                                                  failures: ["ConnectError: offline"] } };
+        return HttpResponse.json({ detail: "boom" }, { status: 500 });
+      }),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const { router } = renderRoute("/", qc);
+    expect(await screen.findByRole("status")).toHaveTextContent("Stored 3 prices");
+
+    await userEvent.click(screen.getByRole("button", { name: "Refresh prices" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    await router.navigate("/holdings");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Refresh prices" }))
+      .not.toBeInTheDocument());
+    await router.navigate("/");
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("ConnectError: offline"));
+    qc.clear();
   });
 
   it("asks for a year of history by default and the chosen range after a click", async () => {

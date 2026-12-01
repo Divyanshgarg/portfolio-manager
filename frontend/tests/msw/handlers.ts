@@ -8,6 +8,8 @@ export const defaultHandlers = [
   http.get(`${API}/portfolio/summary`, () => HttpResponse.json(f.summary)),
   http.get(`${API}/holdings`, () => HttpResponse.json(f.holdings)),
   http.get(`${API}/valuations`, () => HttpResponse.json(f.valuations)),
+  // Before /prices/:id, which would take "refresh-status" as an instrument id.
+  http.get(`${API}/prices/refresh-status`, () => HttpResponse.json(f.refreshIdle)),
   http.get(`${API}/prices/:id`, () => HttpResponse.json(f.prices)),
   http.post(`${API}/prices/fetch`, () => HttpResponse.json(f.fetchReport)),
   http.get(`${API}/lots`, () => HttpResponse.json(f.lots)),

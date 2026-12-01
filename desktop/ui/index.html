@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Ledger</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="main.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <section id="starting" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="lead">Starting Ledger…</p>
+      </section>
+
+      <section id="error" role="alert" hidden>
+        <h1 id="error-title">Ledger could not start</h1>
+        <p class="detail" id="error-detail"></p>
+        <p class="detail" id="error-backup" hidden></p>
+        <p class="hint">The logs folder has the full details.</p>
+        <button type="button" id="open-logs">Open logs</button>
+        <p class="hint" id="open-logs-failed" hidden></p>
+      </section>
+    </main>
+  </body>
+</html>

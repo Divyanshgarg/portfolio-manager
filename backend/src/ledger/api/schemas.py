@@ -189,6 +189,14 @@ class FetchReportOut(BaseModel):
     earliest_price_date: date | None
 
 
+class RefreshStatusOut(BaseModel):
+    """Whether a price refresh (the button's or the desktop app's launch fetch) is
+    running in this server, and the report of the last one to finish."""
+
+    running: bool
+    last_report: FetchReportOut | None
+
+
 class ClassWeightOut(BaseModel):
     asset_class: str
     market_value: Decimal

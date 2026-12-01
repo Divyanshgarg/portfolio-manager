@@ -5,12 +5,10 @@ from sqlalchemy.orm import Session
 
 from ledger.api.deps import date_window, get_price_service, get_session, get_today
 from ledger.api.schemas import FetchReportOut, PriceOut
-from ledger.domain.fifo import InsufficientQuantity
 from ledger.repositories.instruments import InstrumentRepository
 from ledger.repositories.prices import PriceRepository
-from ledger.repositories.write_lock import lock_ledger_writes
+from ledger.services.price_refresh import refresh_prices
 from ledger.services.pricing import PriceService
-from ledger.services.valuation import ValuationService
 
 router = APIRouter(prefix="/prices", tags=["prices"])
 
@@ -28,15 +26,7 @@ def fetch_prices(
     rebuild that follows commits on its own. An oversell found while
     rebuilding is reported in failures.
     """
-    report = svc.fetch_latest()
-    if report.earliest_price_date is not None:
-        lock_ledger_writes(session)
-        try:
-            ValuationService(session).refresh_from(report.earliest_price_date, today)
-            session.commit()
-        except InsufficientQuantity as exc:
-            session.rollback()
-            report.failures.append(f"valuations: {exc}")
+    report = refresh_prices(svc, session, today)
     return FetchReportOut.model_validate(report, from_attributes=True)
 
 

@@ -87,6 +87,10 @@ class PriceRepository:
         )
         return [_stored(r) for r in self.session.execute(stmt)]
 
+    def newest_date(self) -> date | None:
+        """The newest price date stored for any instrument, or None with no prices."""
+        return self.session.scalar(select(func.max(DailyPrice.price_date)))
+
     def up_to(self, instrument_ids: Iterable[str], end: date) -> list[StoredPrice]:
         """Every stored price for these instruments on or before `end`.
 

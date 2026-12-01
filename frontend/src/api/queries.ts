@@ -4,6 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import {
   api,
   type AccountCreate,
@@ -23,7 +24,12 @@ export const keys = {
   accounts: ["accounts"] as const,
   instruments: ["instruments"] as const,
   instrument: (instrumentId: string) => ["instruments", instrumentId] as const,
+  // Not under "prices": invalidateLedger must not refetch it.
+  refreshStatus: ["refreshStatus"] as const,
 };
+
+/** How often the dashboard asks whether a running price refresh has finished. */
+export const REFRESH_POLL_MS = 2000;
 
 /** Everything derived from the ledger or the price store. */
 const LEDGER_DERIVED = ["summary", "holdings", "valuations", "lots", "transactions", "prices"];
@@ -66,7 +72,35 @@ export function useReverseTransaction() {
 
 export function useFetchPrices() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: () => api.fetchPrices(), onSuccess: () => invalidateLedger(qc) });
+  return useMutation({
+    mutationFn: () => api.fetchPrices(),
+    onSuccess: () => invalidateLedger(qc),
+    // The server's last_report is now this press's, success or failure; without
+    // this a cached status would bring back an older report after a remount.
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.refreshStatus }),
+  });
+}
+
+/**
+ * Whether a price refresh is running on the server (the desktop app's launch
+ * fetch, or a button press), and the last one's report. Asked once on mount,
+ * then every REFRESH_POLL_MS while one is running; when it ends, everything
+ * the new prices feed is reloaded.
+ */
+export function useRefreshStatus() {
+  const qc = useQueryClient();
+  const status = useQuery({
+    queryKey: keys.refreshStatus,
+    queryFn: api.refreshStatus,
+    refetchInterval: (query) => (query.state.data?.running ? REFRESH_POLL_MS : false),
+  });
+  const running = status.data?.running ?? false;
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    if (wasRunning.current && !running) void invalidateLedger(qc);
+    wasRunning.current = running;
+  }, [running, qc]);
+  return status;
 }
 
 export function useCreateAccount() {

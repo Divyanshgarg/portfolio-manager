@@ -1,15 +1,20 @@
-import { useFetchPrices } from "../../api/queries";
+import { useFetchPrices, useRefreshStatus } from "../../api/queries";
 import { errorMessage } from "../../components/States";
 import { fetchOutcome } from "./freshness";
 
 export function RefreshPrices() {
   const refresh = useFetchPrices();
-  const outcome = refresh.data ? fetchOutcome(refresh.data) : null;
+  const status = useRefreshStatus();
+  // The server's flag covers the desktop app's launch fetch as well as this button.
+  const busy = refresh.isPending || (status.data?.running ?? false);
+  // This page's own press is newer than whatever the server last reported.
+  const report = refresh.data ?? status.data?.last_report ?? null;
+  const outcome = report ? fetchOutcome(report) : null;
   return (
     <div className="flex flex-col items-end gap-2">
-      <button type="button" onClick={() => refresh.mutate()} disabled={refresh.isPending}
+      <button type="button" onClick={() => refresh.mutate()} disabled={busy}
         className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900">
-        {refresh.isPending ? "Refreshing…" : "Refresh prices"}
+        {busy ? "Refreshing…" : "Refresh prices"}
       </button>
       {outcome && (
         <div role="status" className={`max-w-md rounded-lg p-2 text-sm ${outcome.tone === "ok"
