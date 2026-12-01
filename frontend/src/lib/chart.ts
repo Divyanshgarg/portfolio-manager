@@ -68,6 +68,11 @@ const PRICE_TICK = new Intl.NumberFormat("en-IN", { style: "currency", currency:
 /** A price axis spans a narrow band (₹1,000 to ₹1,040), where compactINR would print ₹1.0K on every tick. */
 export const priceTick = (n: number): string => PRICE_TICK.format(n);
 
+const POINTS_TICK = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** The same axis for an index, whose levels are points, not rupees. */
+export const pointsTick = (n: number): string => POINTS_TICK.format(n);
+
 /** Axis labels: ₹6.18L, ₹1.25Cr. Never used for a figure a person reads as exact. */
 export function compactINR(n: number): string {
   const sign = n < 0 ? "-" : "";

@@ -6,6 +6,7 @@ import { Change } from "../components/Change";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
 import { DASH, formatINR } from "../lib/money";
+import { useOrigin } from "../lib/useOrigin";
 import { Pct } from "./holdings/HoldingsGroup";
 
 const COLUMNS = [
@@ -17,11 +18,13 @@ const COLUMNS = [
 
 const LINK = "font-medium hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent";
 
-/** Held value, or a dash for an account with nothing in it. */
-const value = (a: AccountSummary, v: string | null) => (a.holdings === 0 || v == null ? DASH : formatINR(v));
+/** Held value, or a dash for an account with nothing in it or nothing priced. */
+const value = (a: AccountSummary, v: string | null) =>
+  (a.holdings === 0 || a.unpriced === a.holdings || v == null ? DASH : formatINR(v));
 
 export default function Accounts() {
   const accounts = useAccountSummaries();
+  const from = useOrigin();
 
   if (accounts.isPending) return <><PageHeader title="Accounts" /><Skeleton className="h-40" /></>;
   if (accounts.isError) {
@@ -49,7 +52,7 @@ export default function Accounts() {
             {accounts.data.map((a) => (
               <tr key={a.account_id} className={`border-t border-line hover:bg-surface-alt ${a.is_active ? "" : "text-muted"}`}>
                 <td className="px-3 py-2">
-                  <Link to={`/accounts/${a.account_id}`} className={`${LINK} ${a.is_active ? "text-strong" : "text-muted"}`}>{a.name}</Link>
+                  <Link to={`/accounts/${a.account_id}`} state={{ from }} className={`${LINK} ${a.is_active ? "text-strong" : "text-muted"}`}>{a.name}</Link>
                   {!a.is_active && <> <Badge tone="muted">Inactive</Badge></>}
                 </td>
                 <td className="px-3">{a.institution}</td>
@@ -58,7 +61,7 @@ export default function Accounts() {
                 <td className={`px-3 text-right tabular-nums ${a.is_active ? "text-strong" : ""}`}>{value(a, a.market_value)}</td>
                 <td className="px-3 text-right tabular-nums">{value(a, a.cost_basis)}</td>
                 <td className="whitespace-nowrap px-3 text-right">
-                  {a.holdings === 0 ? DASH : <Change value={a.unrealized_gain} pct={a.unrealized_gain_pct} />}
+                  {a.holdings === 0 || a.unpriced === a.holdings ? DASH : <Change value={a.unrealized_gain} pct={a.unrealized_gain_pct} />}
                 </td>
                 <td className="px-3 text-right">{a.holdings === 0 ? DASH : <Pct value={a.day_change_pct} />}</td>
               </tr>
@@ -71,7 +74,7 @@ export default function Accounts() {
           <li key={a.account_id} className={`px-4 py-3 ${a.is_active ? "" : "text-muted"}`}>
             <div className="flex items-baseline justify-between gap-2">
               <span>
-                <Link to={`/accounts/${a.account_id}`} className={`${LINK} ${a.is_active ? "text-strong" : "text-muted"}`}>{a.name}</Link>
+                <Link to={`/accounts/${a.account_id}`} state={{ from }} className={`${LINK} ${a.is_active ? "text-strong" : "text-muted"}`}>{a.name}</Link>
                 {!a.is_active && <> <Badge tone="muted">Inactive</Badge></>}
               </span>
               <span className="tabular-nums">{value(a, a.market_value)}</span>

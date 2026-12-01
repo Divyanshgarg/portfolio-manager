@@ -113,6 +113,17 @@ describe("ThemeToggle", () => {
     expect(root.classList.contains("dark")).toBe(false);
   });
 
+  it("keeps two toggles in step", () => {
+    localStorage.setItem("ledger.theme", "light");
+    render(createElement("div", null, createElement(ThemeToggle), createElement(ThemeToggle)));
+    const [first, second] = screen.getAllByRole("button");
+
+    fireEvent.click(first);
+
+    expect(first).toHaveAccessibleName("Theme: Dark");
+    expect(second).toHaveAccessibleName("Theme: Dark");
+  });
+
   it("follows OS changes while on system", () => {
     const setOsDark = mockMatchMedia(false);
     render(createElement(ThemeToggle));

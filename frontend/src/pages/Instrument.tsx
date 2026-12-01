@@ -8,8 +8,9 @@ import { PageHeader } from "../components/PageHeader";
 import { ErrorState, Skeleton } from "../components/States";
 import { formatDate, rangeStart, todayInIndia } from "../lib/dates";
 import { assetClassLabel, priceSourceLabel, txnTypeLabel } from "../lib/labels";
-import { DASH, formatINR, formatPct, formatPrice, formatQty, signOf } from "../lib/money";
+import { DASH, formatINR, formatPct, formatPoints, formatPrice, formatQty, signOf } from "../lib/money";
 import { txnDetails } from "../lib/txn";
+import { useOrigin } from "../lib/useOrigin";
 import { Pct } from "./holdings/HoldingsGroup";
 import { LotsTable } from "./holdings/LotsTable";
 import { PriceBadges } from "./holdings/PriceBadges";
@@ -34,6 +35,7 @@ function Identifiers({ instrument }: { instrument: InstrumentT }) {
 export default function Instrument() {
   const params = useParams<{ id: string }>();
   const from = (useLocation().state as { from?: From } | null)?.from ?? HOLDINGS;
+  const here = useOrigin();
   const id = params.id!;
   const instrument = useInstrument(id);
   const holdings = useHoldings();
@@ -72,10 +74,10 @@ export default function Instrument() {
         </div>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           {latest
-            ? <span className="tabular-nums"><span className="mr-3 text-xl font-light text-strong">{formatPrice(latest.close)}</span>as of {formatDate(latest.date)}{latestSource && <> · Source: {priceSourceLabel(latestSource)}</>}</span>
+            ? <span className="tabular-nums"><span className="mr-3 text-xl font-light text-strong">{isIndex ? formatPoints(latest.close) : formatPrice(latest.close)}</span>as of {formatDate(latest.date)}{latestSource && <> · Source: {priceSourceLabel(latestSource)}</>}</span>
             : latestPending ? <Skeleton className="h-6 w-24" /> : <span className="tabular-nums">{DASH}</span>}
           {indexRow
-            ? <Change value={indexRow.change} pct={indexRow.change_pct} />
+            ? <Change kind="points" value={indexRow.change} pct={indexRow.change_pct} />
             : dayHolding
               ? <Change value={dayHolding.day_change} pct={dayHolding.day_change_pct} />
               : dayPct != null && <Pct value={dayPct} />}
@@ -83,7 +85,7 @@ export default function Instrument() {
       </div>
 
       <div className="space-y-4">
-        <PriceChart instrumentId={id} transactions={txns.data ?? []} />
+        <PriceChart points={isIndex} instrumentId={id} transactions={txns.data ?? []} />
         {!isIndex && <>
 
         <Card title="Position">
@@ -101,7 +103,7 @@ export default function Instrument() {
               <tbody>
                 {held.map((h) => (
                   <tr key={h.account_id} className="border-t border-line">
-                    <td className="py-1"><Link to={`/accounts/${h.account_id}`} className={LINK}>{h.account_name}</Link></td>
+                    <td className="py-1"><Link to={`/accounts/${h.account_id}`} state={{ from: here }} className={LINK}>{h.account_name}</Link></td>
                     <td className="text-right tabular-nums">{formatQty(h.quantity)}</td>
                     <td className="text-right tabular-nums">{formatINR(h.cost_basis)}</td>
                     <td className="text-right tabular-nums">{formatINR(h.market_value)}</td>
@@ -117,7 +119,7 @@ export default function Instrument() {
               {held.map((h) => (
                 <li key={h.account_id} className="py-3">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium"><Link to={`/accounts/${h.account_id}`} className={LINK}>{h.account_name}</Link> <PriceBadges holding={h} /></span>
+                    <span className="font-medium"><Link to={`/accounts/${h.account_id}`} state={{ from: here }} className={LINK}>{h.account_name}</Link> <PriceBadges holding={h} /></span>
                     <span className="tabular-nums">{formatINR(h.market_value)}</span>
                   </div>
                   <div className="mt-1 flex items-baseline justify-between gap-2 text-muted">

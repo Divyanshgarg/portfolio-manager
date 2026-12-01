@@ -4,6 +4,7 @@ import type { Holding } from "../../api/client";
 import { Change } from "../../components/Change";
 import { formatDate } from "../../lib/dates";
 import { DASH, formatINR, formatPct, formatPrice, formatQty, signOf } from "../../lib/money";
+import { useOrigin } from "../../lib/useOrigin";
 import { type HoldingGroup, type SortKey, sortRows } from "./group";
 import { LotsTable } from "./LotsTable";
 import { PriceBadges } from "./PriceBadges";
@@ -39,7 +40,8 @@ export function HoldingsGroup({ group, hideAccount = false, from }:
   const toggle = (key: SortKey) =>
     setSort((s) => (s?.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
   const columns = hideAccount ? COLUMNS.filter((c) => c.key !== "account_name") : COLUMNS;
-  const state = from ? { from } : undefined;
+  const here = useOrigin();
+  const state = { from: from ?? here };
   const rowKey = (h: Holding) => `${h.account_id}/${h.instrument_id}`;
   const link = "text-strong hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -82,7 +84,7 @@ export function HoldingsGroup({ group, hideAccount = false, from }:
                 </td>
                 {!hideAccount && (
                   <td className="px-2">
-                    <Link to={`/accounts/${h.account_id}`} className={`text-fg ${link}`}>{h.account_name}</Link>
+                    <Link to={`/accounts/${h.account_id}`} state={state} className={`text-fg ${link}`}>{h.account_name}</Link>
                   </td>
                 )}
                 <td className="px-2 text-right tabular-nums">{formatQty(h.quantity)}</td>

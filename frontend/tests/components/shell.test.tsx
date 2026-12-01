@@ -88,8 +88,9 @@ describe("the app shell", () => {
 
     const link = await screen.findByRole("link", { name: /NIFTY 50/ });
     expect(link).toHaveAttribute("href", "/instruments/NIFTY50");
-    expect(link).toHaveTextContent("₹24,120.50");
+    expect(link).toHaveTextContent("24,120.50");
     expect(link).toHaveTextContent("+0.50%");
+    expect(link).not.toHaveTextContent("₹");
   });
 
   it("shows a dash in the ticker without prices", async () => {

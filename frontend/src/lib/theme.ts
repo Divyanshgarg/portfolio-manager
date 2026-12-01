@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 export type ThemeChoice = "light" | "dark" | "system";
 
@@ -9,12 +9,16 @@ function isChoice(v: unknown): v is ThemeChoice {
   return v === "light" || v === "dark" || v === "system";
 }
 
+const CHANGED = "ledger:theme";
+// The last choice made this session, for when storage is blocked.
+let remembered: ThemeChoice | null = null;
+
 export function readTheme(): ThemeChoice {
   try {
     const stored = localStorage.getItem(KEY);
     return isChoice(stored) ? stored : "system";
   } catch {
-    return "system";
+    return remembered ?? "system";
   }
 }
 
@@ -32,15 +36,27 @@ function paint(choice: ThemeChoice): void {
 /** Applies the choice to <html> and persists it. Keep in sync with public/theme-init.js. */
 export function applyTheme(choice: ThemeChoice): void {
   paint(choice);
+  remembered = choice;
   try {
     localStorage.setItem(KEY, choice);
   } catch {
     // Storage blocked: the choice still applies for this session.
   }
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+function subscribe(onChange: () => void): () => void {
+  window.addEventListener(CHANGED, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(CHANGED, onChange);
+    window.removeEventListener("storage", onChange);
+  };
 }
 
 export function useTheme(): [ThemeChoice, (c: ThemeChoice) => void] {
-  const [choice, setChoice] = useState<ThemeChoice>(readTheme);
+  // One store for every toggle, so a hidden one never repaints with a stale choice.
+  const choice = useSyncExternalStore(subscribe, readTheme, () => "system" as ThemeChoice);
 
   useEffect(() => {
     if (choice !== "system") return;
@@ -50,10 +66,7 @@ export function useTheme(): [ThemeChoice, (c: ThemeChoice) => void] {
     return () => mq.removeEventListener("change", onChange);
   }, [choice]);
 
-  const set = useCallback((c: ThemeChoice) => {
-    applyTheme(c);
-    setChoice(c);
-  }, []);
+  const set = useCallback((c: ThemeChoice) => applyTheme(c), []);
 
   return [choice, set];
 }

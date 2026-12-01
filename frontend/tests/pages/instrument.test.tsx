@@ -288,8 +288,16 @@ describe("Instrument detail", () => {
       server.use(http.get(`${API}/instruments/NIFTY50`, () => HttpResponse.json(nifty)));
       renderRoute("/instruments/NIFTY50");
 
-      const change = await within(screen.getByRole("main")).findByText("+₹120.00 (+0.50%)");
+      const change = await within(screen.getByRole("main")).findByText("+120.00 (+0.50%)");
       expect(change).toHaveClass("text-gain");
+    });
+
+    it("shows the close in points, without a rupee sign", async () => {
+      server.use(http.get(`${API}/instruments/NIFTY50`, () => HttpResponse.json(nifty)));
+      renderRoute("/instruments/NIFTY50");
+
+      await screen.findByText("+120.00 (+0.50%)");
+      expect(screen.getByRole("main")).not.toHaveTextContent("₹");
     });
   });
 });

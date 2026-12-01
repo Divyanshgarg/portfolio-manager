@@ -5,23 +5,25 @@ import { usePrices } from "../../api/queries";
 import { Card } from "../../components/Card";
 import { RangeButtons } from "../../components/RangeButtons";
 import { EmptyState, ErrorState, Skeleton } from "../../components/States";
-import { type PriceDatum, placeMarkers, priceTick, toPriceSeries, tradeMarkers } from "../../lib/chart";
+import { type PriceDatum, placeMarkers, pointsTick, priceTick, toPriceSeries, tradeMarkers } from "../../lib/chart";
 import { useChartColors } from "../../lib/chartColors";
 import { formatDate, type Range, rangeStart, todayInIndia } from "../../lib/dates";
-import { formatPrice } from "../../lib/money";
+import { formatPoints, formatPrice } from "../../lib/money";
 
-export function PriceTooltip({ active, payload }: { active?: boolean; payload?: { payload: PriceDatum }[] }) {
+export function PriceTooltip({ active, payload, points = false }:
+  { active?: boolean; payload?: { payload: PriceDatum }[]; points?: boolean }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   return (
     <div className="rounded-[4px] border border-line bg-surface p-2 text-xs text-fg shadow">
       <p className="font-medium">{formatDate(d.date)}</p>
-      <p>Close {formatPrice(d.closeText)}</p>
+      <p>Close {points ? formatPoints(d.closeText) : formatPrice(d.closeText)}</p>
     </div>
   );
 }
 
-export function PriceChart({ instrumentId, transactions }: { instrumentId: string; transactions: Transaction[] }) {
+export function PriceChart({ instrumentId, transactions, points = false }:
+  { instrumentId: string; transactions: Transaction[]; points?: boolean }) {
   const [range, setRange] = useState<Range>("1Y");
   const from = rangeStart(range, todayInIndia());
   const prices = usePrices(instrumentId, from);
@@ -47,8 +49,8 @@ export function PriceChart({ instrumentId, transactions }: { instrumentId: strin
             <ComposedChart data={series}>
               <CartesianGrid stroke={colors.grid} vertical={false} />
               <XAxis dataKey="date" tick={tick} stroke={colors.grid} tickFormatter={(d: string) => formatDate(d)} minTickGap={40} tickMargin={10} />
-              <YAxis tick={tick} stroke={colors.grid} tickFormatter={priceTick} width={80} domain={["auto", "auto"]} />
-              <Tooltip content={<PriceTooltip />} />
+              <YAxis tick={tick} stroke={colors.grid} tickFormatter={points ? pointsTick : priceTick} width={80} domain={["auto", "auto"]} />
+              <Tooltip content={<PriceTooltip points={points} />} />
               <Line type="monotone" dataKey="close" name="Close" stroke={colors.line} dot={false} />
               {markers.map((m) => (
                 <ReferenceDot key={m.id} x={m.date} y={m.price} r={5}

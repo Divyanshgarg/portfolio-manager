@@ -1,42 +1,46 @@
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { useAccountSummaries, useHoldings } from "../api/queries";
 import { Badge } from "../components/Badge";
 import { Card, Stat } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
+import type { Origin } from "../lib/origin";
 import { DASH, formatINR, signOf } from "../lib/money";
 import { HoldingsGroup, Pct } from "./holdings/HoldingsGroup";
 import { TransactionsTable } from "./Transactions";
 
+const ACCOUNTS: Origin = { to: "/accounts", label: "Accounts" };
 const TONE = { 1: "gain", 0: "neutral", [-1]: "loss" } as const;
 
 export default function Account() {
   const id = useParams<{ id: string }>().id!;
+  const from = (useLocation().state as { from?: Origin } | null)?.from ?? ACCOUNTS;
   const summaries = useAccountSummaries();
   const holdings = useHoldings();
 
-  if (summaries.isPending) return <><PageHeader title="Account" back={{ to: "/accounts", label: "Accounts" }} /><Skeleton className="h-40" /></>;
+  if (summaries.isPending) return <><PageHeader title="Account" back={from} /><Skeleton className="h-40" /></>;
   if (summaries.isError) {
-    return <><PageHeader title="Account" back={{ to: "/accounts", label: "Accounts" }} />
+    return <><PageHeader title="Account" back={from} />
       <ErrorState error={summaries.error} onRetry={() => summaries.refetch()} /></>;
   }
   const account = summaries.data.find((a) => a.account_id === id);
   if (!account) {
     return (
       <>
-        <PageHeader title="Account not found" back={{ to: "/accounts", label: "Accounts" }}
-          crumbs={[{ label: "Accounts", to: "/accounts" }]} />
+        <PageHeader title="Account not found" back={from}
+          crumbs={[from]} />
         <Link to="/accounts" className="text-accent underline">Back to Accounts</Link>
       </>
     );
   }
 
   const rows = (holdings.data ?? []).filter((h) => h.account_id === id);
-  const empty = account.holdings === 0;
+  // Nothing held, or nothing held that has a price: no figure beats a misleading zero.
+  const empty = account.unpriced === account.holdings;
   return (
     <>
-      <PageHeader title={account.name} back={{ to: "/accounts", label: "Accounts" }}
-        crumbs={[{ label: "Accounts", to: "/accounts" }, { label: account.name }]} />
+      <PageHeader title={account.name} back={from}
+        crumbs={[from, { label: account.name }]} />
       <p className="-mt-2 mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
         <span>{account.institution} · {account.account_type}</span>
         {!account.is_active && <Badge tone="muted">Inactive</Badge>}

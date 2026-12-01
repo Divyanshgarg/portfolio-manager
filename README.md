@@ -368,6 +368,11 @@ missing and priced by the NSE index source; with no price yet it shows a dash
 rather than an error. Click it for the index chart. SENSEX is future work: it
 needs a BSE index source, and the ticker is built to list more than one index.
 
+To keep the ticker current the app fetches the NSE index closes (a few extra
+requests) on its first launch and on every price refresh. A first launch with
+no network therefore shows a refresh failure; the app still works from stored
+prices once it is back online and you refresh.
+
 The theme toggle in the top bar cycles light, dark and system, and the choice
 is remembered per browser. The dark class is set before the app loads, so there
 is no flash of the wrong theme.

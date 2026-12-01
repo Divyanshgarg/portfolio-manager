@@ -73,6 +73,34 @@ describe("Accounts", () => {
     expect(router.state.location.pathname).toBe("/accounts");
   });
 
+  it("back from an account opened on the Holdings page names Holdings", async () => {
+    renderRoute("/holdings");
+    const table = await screen.findByRole("table", { name: "Equity holdings" });
+    await userEvent.click(within(table).getAllByRole("link", { name: "Zerodha" })[0]);
+    await screen.findByRole("heading", { name: "Zerodha", level: 1 });
+
+    expect(screen.getByRole("button", { name: "Back to Holdings" })).toBeInTheDocument();
+  });
+
+  it("back from an account opened on an instrument page names that instrument", async () => {
+    renderRoute("/instruments/HDFCBANK");
+    const position = await screen.findByRole("table", { name: "Position" });
+    await userEvent.click(within(position).getByRole("link", { name: "Zerodha" }));
+    await screen.findByRole("heading", { name: "Zerodha", level: 1 });
+
+    expect(screen.getByRole("button", { name: "Back to HDFC Bank" })).toBeInTheDocument();
+  });
+
+  it("shows a dash, not zero, for an account whose holdings are all unpriced", async () => {
+    server.use(http.get(`${API}/portfolio/accounts`, () => HttpResponse.json([
+      { ...kuvera, unpriced: 1, market_value: "0.00", unrealized_gain: "0.00" }])));
+    renderRoute("/accounts");
+
+    const row = within(await screen.findByRole("table", { name: "Accounts" })).getAllByRole("row")[1];
+    expect(row).not.toHaveTextContent("₹0.00");
+    expect(row).toHaveTextContent("—");
+  });
+
   it("links an unknown account back to Accounts", async () => {
     renderRoute("/accounts/NOPE");
 

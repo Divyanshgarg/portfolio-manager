@@ -78,6 +78,17 @@ export function formatPrice(value: string | null | undefined): string {
   return signed(`₹${digits(units, places)}`, p.negative, units, false);
 }
 
+/** An index level: plain points, two places, Indian grouping, no currency sign. */
+export function formatPoints(
+  value: string | null | undefined,
+  { signed: showPlus = false }: { signed?: boolean } = {},
+): string {
+  if (value == null) return DASH;
+  const p = parse(value);
+  const units = rescale(p, 2);
+  return signed(digits(units, 2), p.negative, units, showPlus);
+}
+
 export function formatQty(value: string | null | undefined): string {
   if (value == null) return DASH;
   const m = DECIMAL.exec(value);
