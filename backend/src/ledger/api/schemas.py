@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -258,3 +258,74 @@ class LotOut(BaseModel):
     @field_serializer("remaining_quantity", "remaining_cost", "cost_per_unit")
     def _decimal_as_string(self, v: Decimal) -> str:
         return str(v)
+
+
+class HoldingsUpload(BaseModel):
+    account_id: str
+    file_name: str
+    content_base64: str
+    # ISIN -> class for new instruments the user chose a class for.
+    asset_classes: dict[str, AssetClass] = {}
+
+
+class PlannedHoldingOut(BaseModel):
+    sheet: str
+    row_number: int
+    symbol: str
+    isin: str
+    category: str
+    quantity: Decimal
+    average_price: Decimal
+    cost: Decimal
+    # None when the instrument is created by the import.
+    instrument_id: str | None
+    flags: list[str]
+
+    @field_serializer("quantity", "average_price", "cost")
+    def _decimal_as_string(self, v: Decimal) -> str:
+        return str(v)
+
+
+class NewInstrumentOut(BaseModel):
+    isin: str
+    name: str
+    symbol: str | None
+    exchange: str | None
+    amfi_scheme_code: str | None
+    asset_class: AssetClass
+    flags: list[str]
+
+
+class SkippedRowOut(BaseModel):
+    sheet: str
+    row_number: int
+    symbol: str
+    reason: str
+
+
+class HoldingsPreviewOut(BaseModel):
+    client_id: str
+    as_of: date
+    holdings: list[PlannedHoldingOut]
+    new_instruments: list[NewInstrumentOut]
+    skipped: list[SkippedRowOut]
+    blocking: list[str]
+    warnings: list[str]
+    totals: dict[str, Decimal]
+
+    @field_serializer("totals")
+    def _decimals_as_strings(self, v: dict[str, Decimal]) -> dict[str, str]:
+        return {k: str(d) for k, d in v.items()}
+
+
+class ImportBatchOut(BaseModel):
+    id: str
+    source: str
+    account_id: str
+    client_id: str
+    as_of: date
+    file_name: str
+    committed_at: datetime
+    undone_at: datetime | None
+    # BUYs the import booked; reversals of them are not counted.
+    transaction_count: int

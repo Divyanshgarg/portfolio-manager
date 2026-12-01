@@ -8,6 +8,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ledger.api.errors import register_db_error_handlers
 from ledger.api.routers import (
     accounts,
+    imports,
     instruments,
     portfolio,
     positions,
@@ -37,6 +38,7 @@ def create_app(api_prefix: str = "", static_dir: Path | None = None) -> FastAPI:
     api.include_router(accounts.router)
     api.include_router(instruments.router)
     api.include_router(transactions.router)
+    api.include_router(imports.router)
     api.include_router(positions.router)
     api.include_router(valuations.router)
     # Before prices: its GET /prices/{instrument_id} would take "refresh-status".

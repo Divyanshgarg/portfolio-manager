@@ -76,6 +76,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Imports */
+        get: operations["list_imports_imports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/zerodha-holdings/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit Holdings */
+        post: operations["commit_holdings_imports_zerodha_holdings_commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/zerodha-holdings/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Holdings
+         * @description What a commit would do. Reads only: nothing is written or committed.
+         */
+        post: operations["preview_holdings_imports_zerodha_holdings_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{batch_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Holdings Import */
+        post: operations["undo_holdings_import_imports__batch_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instruments": {
         parameters: {
             query?: never;
@@ -442,6 +513,73 @@ export interface components {
             /** Weight Pct */
             weight_pct: string | null;
         };
+        /** HoldingsPreviewOut */
+        HoldingsPreviewOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Blocking */
+            blocking: string[];
+            /** Client Id */
+            client_id: string;
+            /** Holdings */
+            holdings: components["schemas"]["PlannedHoldingOut"][];
+            /** New Instruments */
+            new_instruments: components["schemas"]["NewInstrumentOut"][];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedRowOut"][];
+            /** Totals */
+            totals: {
+                [key: string]: string;
+            };
+            /** Warnings */
+            warnings: string[];
+        };
+        /** HoldingsUpload */
+        HoldingsUpload: {
+            /** Account Id */
+            account_id: string;
+            /**
+             * Asset Classes
+             * @default {}
+             */
+            asset_classes?: {
+                [key: string]: components["schemas"]["AssetClass"];
+            };
+            /** Content Base64 */
+            content_base64: string;
+            /** File Name */
+            file_name: string;
+        };
+        /** ImportBatchOut */
+        ImportBatchOut: {
+            /** Account Id */
+            account_id: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Client Id */
+            client_id: string;
+            /**
+             * Committed At
+             * Format: date-time
+             */
+            committed_at: string;
+            /** File Name */
+            file_name: string;
+            /** Id */
+            id: string;
+            /** Source */
+            source: string;
+            /** Transaction Count */
+            transaction_count: number;
+            /** Undone At */
+            undone_at: string | null;
+        };
         /** InstrumentCreate */
         InstrumentCreate: {
             /** Amfi Scheme Code */
@@ -506,6 +644,45 @@ export interface components {
             remaining_cost: string;
             /** Remaining Quantity */
             remaining_quantity: string;
+        };
+        /** NewInstrumentOut */
+        NewInstrumentOut: {
+            /** Amfi Scheme Code */
+            amfi_scheme_code: string | null;
+            asset_class: components["schemas"]["AssetClass"];
+            /** Exchange */
+            exchange: string | null;
+            /** Flags */
+            flags: string[];
+            /** Isin */
+            isin: string;
+            /** Name */
+            name: string;
+            /** Symbol */
+            symbol: string | null;
+        };
+        /** PlannedHoldingOut */
+        PlannedHoldingOut: {
+            /** Average Price */
+            average_price: string;
+            /** Category */
+            category: string;
+            /** Cost */
+            cost: string;
+            /** Flags */
+            flags: string[];
+            /** Instrument Id */
+            instrument_id: string | null;
+            /** Isin */
+            isin: string;
+            /** Quantity */
+            quantity: string;
+            /** Row Number */
+            row_number: number;
+            /** Sheet */
+            sheet: string;
+            /** Symbol */
+            symbol: string;
         };
         /** PortfolioSummaryOut */
         PortfolioSummaryOut: {
@@ -584,6 +761,17 @@ export interface components {
         ReverseRequest: {
             /** Reason */
             reason: string;
+        };
+        /** SkippedRowOut */
+        SkippedRowOut: {
+            /** Reason */
+            reason: string;
+            /** Row Number */
+            row_number: number;
+            /** Sheet */
+            sheet: string;
+            /** Symbol */
+            symbol: string;
         };
         /** TransactionCreate */
         TransactionCreate: {
@@ -838,6 +1026,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HoldingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_imports_imports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchOut"][];
+                };
+            };
+        };
+    };
+    commit_holdings_imports_zerodha_holdings_commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldingsUpload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_holdings_imports_zerodha_holdings_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldingsUpload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldingsPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_holdings_import_imports__batch_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchOut"];
                 };
             };
             /** @description Validation Error */
