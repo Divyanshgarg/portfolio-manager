@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type HoldingsPreview as PreviewData } from "../../src/api/client";
 import { Badge } from "../../src/components/Badge";
 import { Button } from "../../src/components/Button";
@@ -212,6 +212,12 @@ describe("Change", () => {
     expect(screen.getByText("—")).not.toHaveClass("text-gain", "text-loss");
   });
 
+  it("renders zero unsigned and neutral", () => {
+    render(<Change value="0.00" pct="0.00" />);
+    const el = screen.getByText("₹0.00 (0.00%)");
+    expect(el).not.toHaveClass("text-gain", "text-loss");
+  });
+
   it("omits the percentage when absent and formats prices without a sign", () => {
     render(<><Change value="12.5" /><Change value="737.25" kind="price" /></>);
     expect(screen.getByText("+₹12.50")).toBeInTheDocument();
@@ -247,14 +253,20 @@ describe("PageHeader", () => {
     expect(screen.getByText("Parent page")).toBeInTheDocument();
   });
 
+  afterEach(() => window.history.replaceState(null, ""));
+
   it("goes back in history when there is some", async () => {
     window.history.replaceState({ idx: 1 }, "");
-    const back = vi.spyOn(window.history, "go").mockImplementation(() => {});
-    show("/child");
+    render(
+      <MemoryRouter initialEntries={["/previous", "/child"]} initialIndex={1}>
+        <Routes>
+          <Route path="/previous" element={<p>Previous page</p>} />
+          <Route path="/parent" element={<p>Parent page</p>} />
+          <Route path="/child" element={<PageHeader title="Child" back={{ to: "/parent", label: "Holdings" }} />} />
+        </Routes>
+      </MemoryRouter>);
     await userEvent.click(screen.getByRole("button", { name: "Back to Holdings" }));
-    expect(screen.queryByText("Parent page")).not.toBeInTheDocument();
-    window.history.replaceState(null, "");
-    back.mockRestore();
+    expect(screen.getByText("Previous page")).toBeInTheDocument();
   });
 
   it("renders title, crumbs and actions without a back button", () => {

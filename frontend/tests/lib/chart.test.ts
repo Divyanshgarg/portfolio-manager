@@ -112,6 +112,9 @@ describe("chartColors", () => {
     expect(c).toMatchObject({ grid: "#eeeeee", axis: "#666666", line: "#2f6db8", accent: "#2f6db8", gain: "#15803d", loss: "#dc2626" });
     expect(c.series.length).toBeGreaterThanOrEqual(5);
     expect(c.series[0]).toBe("#2f6db8");
+    expect(c.series.length).toBeGreaterThanOrEqual(7);
+    expect(new Set(c.series).size).toBe(c.series.length);
+    for (const s of c.series) expect(s).toMatch(/^#[0-9a-f]{6}$/i);
     for (const k of Object.keys(vars)) document.documentElement.style.removeProperty(k);
   });
 

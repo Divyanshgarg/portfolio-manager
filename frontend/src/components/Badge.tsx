@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 const TONES = {
-  warning: "border-loss/50 text-loss",
+  warning: "border-muted text-fg",
   info: "border-accent/50 text-accent",
   muted: "border-line text-muted",
   danger: "border-loss text-loss",
