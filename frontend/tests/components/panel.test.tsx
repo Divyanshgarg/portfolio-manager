@@ -155,4 +155,28 @@ describe("search", () => {
     expect(input).toHaveValue("");
     expect(input).not.toHaveFocus();
   });
+
+  it("ignores ⌘K while a form dialog is open", async () => {
+    setWidth(1000);
+    renderRoute("/transactions");
+    await userEvent.click(await screen.findByRole("button", { name: "New transaction" }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("dialog", { name: "New transaction" })).toBeInTheDocument();
+  });
+
+  it("⌘K with only the slide-over open focuses its search", async () => {
+    setWidth(1000);
+    renderRoute("/");
+    await userEvent.click(screen.getByRole("button", { name: "Holdings" }));
+    const dialog = await screen.findByRole("dialog");
+    (document.activeElement as HTMLElement).blur();
+
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+
+    expect(within(dialog).getByRole("combobox", { name: "Search" })).toHaveFocus();
+  });
 });

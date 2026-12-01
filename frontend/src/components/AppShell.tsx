@@ -20,7 +20,9 @@ export function AppShell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "k") return;
-      if (!tablet || document.querySelector("dialog[open]")) return;
+      // Another modal (a form, a confirmation) owns the keyboard; the slide-over itself does not count.
+      const modals = document.querySelectorAll('[aria-modal="true"]').length;
+      if (!tablet || modals > (slideOver ? 1 : 0)) return;
       e.preventDefault();
       // Docked, or the slide-over is already open: search is on screen. Otherwise open the slide-over.
       if (docked || slideOver) document.getElementById(SEARCH_INPUT_ID)?.focus();

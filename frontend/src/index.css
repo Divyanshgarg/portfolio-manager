@@ -54,8 +54,17 @@ html.dark {
   --color-on-loss: var(--on-loss);
 }
 
-html {
-  font-size: 13px;
+/* The root stays 16px so every rem utility (h-12, min-h-11, ...) means what it says.
+   The spec's 13px body and 11-12px labels come from body and the text scale. */
+@theme {
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.8125rem;
+  --text-2xl: 1.25rem;
+}
+
+body {
+  font-size: 0.8125rem;
 }
 
 @keyframes drawer-in {

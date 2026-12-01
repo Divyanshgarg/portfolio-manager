@@ -68,3 +68,12 @@ test("Back from an instrument returns to Holdings", async ({ page }) => {
   await expect(page).toHaveURL(/\/holdings$/);
   await expect(page.locator("main").getByRole("link", { name: "Infosys" })).toBeVisible();
 });
+
+test("the root font size is 16px and the desktop top bar is 48px tall", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("net-worth")).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("16px");
+  const bar = await page.locator("header").first().boundingBox();
+  expect(bar!.height).toBe(48);
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe("13px");
+});
