@@ -377,3 +377,24 @@ def test_the_report_carries_the_earliest_price_date_stored(market):
 
 def test_a_run_that_stores_nothing_has_no_earliest_date(market):
     assert service(market).fetch_latest().earliest_price_date is None
+
+
+def test_backfill_with_instrument_ids_stores_only_those(market):
+    day = ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")),
+                 nse_quote("INE467B01029", FRIDAY, Decimal("3200.0000")))
+    report = service(market, nse=FakeNse({FRIDAY: day})).backfill(
+        FRIDAY, FRIDAY, instrument_ids={"INFY"})
+
+    prices = PriceRepository(market)
+    assert prices.latest_on_or_before("INFY", TODAY).close == Decimal("1051.4000")
+    assert prices.latest_on_or_before("TCS", TODAY) is None
+    assert report.prices_written == 1
+    assert report.unroutable == []
+
+
+def test_backfill_without_instrument_ids_covers_everything(market):
+    day = ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")),
+                 nse_quote("INE467B01029", FRIDAY, Decimal("3200.0000")))
+    report = service(market, nse=FakeNse({FRIDAY: day})).backfill(FRIDAY, FRIDAY)
+
+    assert report.prices_written == 2
