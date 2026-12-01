@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type RefObject, useEffect, useId, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useAccounts, useInstruments } from "../api/queries";
+import { originFor } from "../lib/origin";
 import { matches, type PanelRow } from "../lib/panel";
 
 export const SEARCH_INPUT_ID = "ledger-search";
@@ -59,7 +60,7 @@ export function useSearch(query: string, shown: PanelRow[], held: PanelRow[], on
 
   const open = (r: Result) => {
     // Instrument pages offer a way back to where the search was made.
-    navigate(r.to, r.to.startsWith("/instruments/") ? { state: { from: { to: here, label: "Search" } } } : undefined);
+    navigate(r.to, r.to.startsWith("/instruments/") ? { state: { from: originFor(here, accounts) } } : undefined);
     onQuery("");
     inputRef.current?.blur();
   };

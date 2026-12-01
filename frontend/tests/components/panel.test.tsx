@@ -75,6 +75,17 @@ describe("search", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/instruments/INFY"));
   });
 
+  it("search from the dashboard leads to an instrument whose back returns to Dashboard", async () => {
+    const { router } = renderRoute("/");
+    await userEvent.type(await screen.findByRole("combobox", { name: "Search" }), "infosys");
+    await screen.findByRole("group", { name: "Holdings" });
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/instruments/INFY"));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Back to Dashboard" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
   it("focuses on ⌘K", async () => {
     renderRoute("/");
     const input = await screen.findByRole("combobox", { name: "Search" });

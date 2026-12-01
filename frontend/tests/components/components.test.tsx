@@ -276,3 +276,13 @@ describe("PageHeader", () => {
     expect(screen.queryByRole("button", { name: /Back/ })).toBeNull();
   });
 });
+
+describe("originFor", () => {
+  it("labels routes by page title and accounts by name", async () => {
+    const { originFor } = await import("../../src/lib/origin");
+    expect(originFor("/")).toEqual({ to: "/", label: "Dashboard" });
+    expect(originFor("/holdings").label).toBe("Holdings");
+    expect(originFor("/accounts/Z", [{ id: "Z", name: "Zerodha" }])).toEqual({ to: "/accounts/Z", label: "Zerodha" });
+    expect(originFor("/accounts/Z").label).toBe("Account");
+  });
+});

@@ -288,7 +288,7 @@ describe("Instrument detail", () => {
       server.use(http.get(`${API}/instruments/NIFTY50`, () => HttpResponse.json(nifty)));
       renderRoute("/instruments/NIFTY50");
 
-      const change = await within(screen.getByRole("main")).findByText(/\+₹120\.00 \(\+0\.50%\)|120\.00 \(\+0\.50%\)/);
+      const change = await within(screen.getByRole("main")).findByText("+₹120.00 (+0.50%)");
       expect(change).toHaveClass("text-gain");
     });
   });

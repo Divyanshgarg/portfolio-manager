@@ -120,7 +120,7 @@ export function HoldingsGroup({ group, hideAccount = false, from }:
               <span className="tabular-nums text-strong">{formatINR(h.market_value)}</span>
             </div>
             <div className="mt-1 flex justify-between text-sm text-muted">
-              <span>{formatQty(h.quantity)} · {h.account_name} <PriceBadges holding={h} /></span>
+              <span>{formatQty(h.quantity)}{!hideAccount && ` · ${h.account_name}`} <PriceBadges holding={h} /></span>
               <span className="tabular-nums">
                 <Change value={h.unrealized_gain} pct={h.unrealized_gain_pct} />
               </span>

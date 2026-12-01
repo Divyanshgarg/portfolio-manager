@@ -15,10 +15,11 @@ function Messages({ items, tone }: { items: string[]; tone: "blocking" | "warnin
   if (items.length === 0) return null;
   const style = tone === "blocking"
     ? "border-loss bg-surface text-loss"
-    : "border-line bg-surface-alt text-fg";
+    : "border-muted border-dashed bg-surface-alt text-fg";
   return (
     <ul role={tone === "blocking" ? "alert" : undefined} aria-label={tone === "blocking" ? "Blocking" : "Warnings"}
       className={`space-y-1 rounded-[4px] border p-3 text-sm ${style}`}>
+      {tone === "warning" && <li className="text-[11px] uppercase tracking-wide text-muted">Warnings</li>}
       {items.map((m) => <li key={m}>{m}</li>)}
     </ul>
   );
