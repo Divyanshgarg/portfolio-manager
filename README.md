@@ -206,13 +206,22 @@ That is a trigger, not application code — nothing can route around it.
 | Holding | Priced from | Needs on the instrument |
 |---|---|---|
 | NSE equity, ETF or SGB | NSE bhavcopy, as traded | `exchange = "NSE"` and an `isin` |
+| BSE-only equity | BSE bhavcopy, as traded | `exchange = "BSE"` and an `isin`, or `exchange = "NSE"` for one NSE has never priced |
 | Mutual fund | AMFI (latest NAV), mfapi.in (history) | `amfi_scheme_code` |
 | Benchmark index | NSE index file (`ind_close_all_DDMMYYYY.csv`) | `exchange = "INDEX"` and the NSE index name as `symbol`, such as `Nifty 50` |
 
 **Prices are stored as traded, never adjusted** for later splits or bonuses.
 The ledger already applies those to quantity, so an adjusted price would count
 each one twice and halve every earlier valuation. That is why equities are
-priced only from NSE's bhavcopy, never from a source that adjusts them.
+priced only from the exchanges' bhavcopies, never from a source that adjusts them.
+
+**BSE is a fallback, never a second opinion.** Imported equities are all marked
+NSE, so a stock listed only on BSE (NSE Ltd's own shares, for one) never
+appears in NSE's file. After NSE, BSE's file is read for instruments marked BSE
+and for NSE-marked ones that have no NSE price at all; once NSE has priced an
+instrument, BSE never touches it. BSE answers a holiday with a web page rather
+than a 404, so it is only asked about days NSE recorded as trading (or weekdays
+NSE has no record of), and a missing BSE file is a failure that is retried.
 
 **The ex-date rule.** A valuation sometimes has to use a price from before a
 split or bonus's ex-date, because no later price exists yet. Quantity has
@@ -459,7 +468,7 @@ backend/src/ledger/
   models/        SQLAlchemy ORM, all money columns NUMERIC
   repositories/  persistence only, and they never commit
   clock.py       the one place the application reads the clock
-  pricing/       price-source adapters: NSE (equities and indices), AMFI, mfapi
+  pricing/       price-source adapters: NSE (equities and indices), BSE, AMFI, mfapi
   services/      booking, corrections, recompute, prices, valuation
   api/           FastAPI routers
   desktop/       the Mac app's sidecar: private Postgres, backups, migrations, import

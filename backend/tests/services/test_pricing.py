@@ -14,10 +14,12 @@ from ledger.services.pricing import PriceService
 from .fakes import (
     TODAY,
     FakeAmfi,
+    FakeBse,
     FakeMfapi,
     FakeNse,
     FakeNseIndex,
     Interrupted,
+    bse_quote,
     index_quote,
     nse_quote,
     ok_day,
@@ -45,10 +47,11 @@ def market(seeded):
     return seeded
 
 
-def service(session, nse=None, amfi=None, mfapi=None, nse_index=None, pause=None):
+def service(session, nse=None, amfi=None, mfapi=None, nse_index=None, pause=None, bse=None):
     return PriceService(
         session,
         nse=nse or FakeNse(),
+        bse=bse or FakeBse(),
         nse_index=nse_index or FakeNseIndex(),
         amfi=amfi or FakeAmfi(),
         mfapi=mfapi or FakeMfapi(),
@@ -424,3 +427,70 @@ def test_unforced_backfill_skips_the_settled_day(market):
     service(market, nse=nse).backfill(FRIDAY, FRIDAY, instrument_ids={"INFY"})
 
     assert nse.asked == []
+
+
+# -- BSE: a fallback for what NSE does not list ------------------------------
+
+NSE_LTD_ISIN = "INE721I01024"   # National Stock Exchange of India: listed on BSE only
+
+
+@pytest.fixture
+def bse_only(market):
+    """Imported as exchange NSE, like every Zerodha equity, but NSE's file never has it."""
+    market.add(instrument("NSELTD", isin=NSE_LTD_ISIN, symbol="NSE", exchange="NSE"))
+    market.add(instrument("BSEONLY", isin="INE000B00011", symbol="BSEONLY", exchange="BSE"))
+    market.commit()
+    return market
+
+
+def test_an_instrument_marked_bse_is_routed_to_bse(bse_only):
+    assert service(bse_only).route(bse_only.get(Instrument, "BSEONLY")) == "bse"
+
+
+def test_bse_prices_an_nse_marked_instrument_nse_has_never_priced(bse_only):
+    nse = FakeNse({FRIDAY: ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")))})
+    bse = FakeBse({FRIDAY: ok_day(bse_quote(NSE_LTD_ISIN, FRIDAY, Decimal("2309.7000")),
+                                  bse_quote(INFY_ISIN, FRIDAY, Decimal("1052.0000")))})
+
+    report = service(bse_only, nse=nse, bse=bse).fetch_latest()
+
+    prices = PriceRepository(bse_only)
+    nse_ltd = prices.latest_on_or_before("NSELTD", FRIDAY)
+    assert (nse_ltd.close, nse_ltd.source) == (Decimal("2309.7000"), "bse-udiff")
+    assert prices.latest_on_or_before("INFY", FRIDAY).source == "nse-udiff"   # NSE's price stands
+    assert "NSELTD" not in report.unmatched
+
+
+def test_bse_never_prices_an_instrument_nse_has_priced_before(bse_only):
+    PriceRepository(bse_only).upsert("INFY", FRIDAY - timedelta(days=1), Decimal("1040.0000"), "nse-udiff")
+    bse_only.commit()
+    bse = FakeBse({FRIDAY: ok_day(bse_quote(INFY_ISIN, FRIDAY, Decimal("1052.0000")))})
+
+    service(bse_only, nse=FakeNse({FRIDAY: ok_day()}), bse=bse).fetch_latest()
+
+    assert PriceRepository(bse_only).latest_on_or_before("INFY", FRIDAY).close == Decimal("1040.0000")
+
+
+def test_bse_is_asked_only_about_days_nse_traded(bse_only):
+    """BSE serves a web page, not a 404, for a holiday, so NSE's log decides which days traded."""
+    bse = FakeBse({FRIDAY: ok_day(bse_quote(NSE_LTD_ISIN, FRIDAY, Decimal("2309.7000")))})
+
+    service(bse_only, nse=FakeNse({FRIDAY: ok_day()}), bse=bse).fetch_latest()
+
+    assert bse.asked == [FRIDAY]   # FakeNse logged every other day of the week as no trading
+
+
+def test_with_no_nse_record_bse_is_asked_about_weekdays_only(bse_only):
+    bse = FakeBse()
+
+    service(bse_only, bse=bse).backfill(FRIDAY, FRIDAY + timedelta(days=3), instrument_ids={"BSEONLY"})
+
+    assert bse.asked == [FRIDAY, FRIDAY + timedelta(days=3)]   # Friday and Monday
+
+
+def test_a_bse_day_is_logged_under_its_own_source(bse_only):
+    bse = FakeBse({FRIDAY: ok_day(bse_quote(NSE_LTD_ISIN, FRIDAY, Decimal("2309.7000")))})
+
+    service(bse_only, nse=FakeNse({FRIDAY: ok_day()}), bse=bse).fetch_latest()
+
+    assert FetchLogRepository(bse_only).outcome_for("bse", FRIDAY) is FetchOutcome.OK
