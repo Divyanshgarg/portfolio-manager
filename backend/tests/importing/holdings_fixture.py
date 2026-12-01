@@ -1,5 +1,7 @@
 """Builds a synthetic Zerodha Console holdings report (.xlsx) for tests and scripts."""
 
+import re
+import zipfile
 from io import BytesIO
 
 from openpyxl import Workbook
@@ -48,6 +50,7 @@ def build_holdings_xlsx(
     as_of: str = "2026-12-01",
     client_id: str = "AB1234",
     header_row: int = 23,
+    bad_dimension: bool = False,
 ) -> bytes:
     wb = Workbook()
     wb.remove(wb.active)
@@ -61,4 +64,16 @@ def build_holdings_xlsx(
     combined.cell(row=header_row + 1, column=2, value="IGNORED")
     out = BytesIO()
     wb.save(out)
+    return _with_bad_dimensions(out.getvalue()) if bad_dimension else out.getvalue()
+
+
+def _with_bad_dimensions(data: bytes) -> bytes:
+    """Zerodha's real export declares <dimension ref="A1"/> in every worksheet."""
+    out = BytesIO()
+    with zipfile.ZipFile(BytesIO(data)) as src, zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            body = src.read(item.filename)
+            if item.filename.startswith("xl/worksheets/"):
+                body = re.sub(rb'<dimension ref="[^"]*"\s*/>', b'<dimension ref="A1"/>', body)
+            dst.writestr(item, body)
     return out.getvalue()

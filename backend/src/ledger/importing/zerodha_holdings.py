@@ -100,6 +100,7 @@ def read_holdings(data: bytes) -> HoldingsSnapshot:
 
 def _read_sheet(ws, kind: Sheet, category_col: str) -> dict:
     tab = ws.title
+    ws.reset_dimensions()  # real exports declare <dimension ref="A1"/>, which truncates reads
     grid = [tuple(r) for r in ws.iter_rows(values_only=True)]
     header_idx = next(
         (i for i, r in enumerate(grid) if next((c for c in r if _text(c)), None) == "Symbol"),
@@ -114,7 +115,10 @@ def _read_sheet(ws, kind: Sheet, category_col: str) -> dict:
         for j, cell in enumerate(r):
             text = _text(cell)
             if m := _AS_ON.search(text):
-                as_of = date.fromisoformat(m.group(1))
+                try:
+                    as_of = date.fromisoformat(m.group(1))
+                except ValueError:
+                    raise NotAHoldingsReport(f"{tab}: invalid date {m.group(1)}") from None
             elif text == "Client ID" and j + 1 < len(r):
                 client_id = _text(r[j + 1])
             elif text == "Invested Value" and j + 1 < len(r):

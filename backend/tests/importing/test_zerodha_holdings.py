@@ -84,3 +84,14 @@ def test_sheets_with_different_dates_rejected():
 def test_not_an_xlsx_rejected():
     with pytest.raises(NotAHoldingsReport):
         read_holdings(b"symbol,isin\n")
+
+
+def test_reads_all_rows_when_sheet_dimension_is_a1():
+    data = build_holdings_xlsx(equity=[EQ_ROW, EQ_ROW | {"Symbol": "TCS"}], funds=[],
+                               bad_dimension=True)  # fmt: skip
+    assert [r.symbol for r in read_holdings(data).rows] == ["INFY", "TCS"]
+
+
+def test_invalid_date_rejected():
+    with pytest.raises(NotAHoldingsReport, match="2026-13-45"):
+        read_holdings(build_holdings_xlsx(equity=[EQ_ROW], funds=[], as_of="2026-13-45"))
