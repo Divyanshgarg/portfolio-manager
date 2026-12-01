@@ -297,27 +297,28 @@ number in the browser; the one exception is the chart code, which converts to
 plot and nothing else.
 
 **Navigation** — a fixed top bar carries the *Ledger* wordmark (back to the
-Dashboard), the NIFTY 50 ticker, the page tabs (Dashboard, Holdings, Accounts,
-Transactions, Import, Setup) and the theme toggle. Below 768px the tabs move to a
-bottom bar and the ticker hides. On the Dashboard and Holdings pages a left
-panel lists your holdings with last close and day change; click one to open its
-instrument page. ⌘K searches instruments and accounts; index instruments are
-listed under "Indices".
+Dashboard), the page tabs (Dashboard, Holdings, Accounts, Transactions, Import,
+Setup), the NIFTY 50 ticker (from 1024px up) and the theme toggle. Below 768px
+the tabs move to a bottom bar, and the theme toggle lives under *More*. A
+holdings panel (last close and day change per holding; click one to open it)
+sits at the left of every page from 1100px up; between 768px and 1100px a
+*Holdings* button in the top bar opens it as a drawer. From 768px up, ⌘K
+searches instruments and accounts; index instruments are listed under
+"Indices".
 
 **Dashboard** — net worth, amount invested, unrealized gain and the **Day's
 change**, how fresh the prices are, a portfolio-value chart over a choosable
-range, the allocation by asset class and a list of your accounts with their
-value and day change. *Refresh prices* fetches the latest prices and rebuilds
+range, the allocation by asset class and a list of the accounts that hold
+something, with their value and day change. *Refresh prices* fetches the latest prices and rebuilds
 the series.
 
 **Holdings** — every open position grouped by asset class, sortable, with
-quantity, cost, last close, value, gain, gain % and day change, and a subtotal
-per group. Expand a row to see its open tax lots. A price that is stale,
+quantity, cost, last close, value, gain, gain % and day change % (*Day %*),
+and a subtotal per group. Expand a row to see its open tax lots. A price that is stale,
 missing or adjusted is badged rather than hidden.
 
-**Accounts** — every account (including empty and inactive ones, which are
-muted and listed last) with its value, invested amount, gain, day change and
-holdings count. Open one for its own header, holdings and transactions; the
+**Accounts** — every account, including empty ones; inactive accounts are
+muted and listed after the active ones, which are ordered by value. Each shows its value, invested amount, gain, day change and holdings count. Open one for its own header, holdings and transactions; the
 Back button returns to the page you came from.
 
 **Instrument** — one instrument: its header with last close and day change,
@@ -338,14 +339,16 @@ name).
 Day change is the move since the previous close, for the units you hold:
 
 - Units you held at the previous close earn `units x (close - previous close)`.
-- Units bought on the latest price date earn `units x (close - your cost per
-  unit)`, so a same-day buy does not claim yesterday's move (Kite's rule).
+- Lots acquired after the previous close and on or before the latest price
+  date earn `units x (close - your cost per unit)`, so a same-day buy does not
+  claim yesterday's move (Kite's rule). Lots dated after the latest price
+  contribute nothing.
 - Units sold that day are no longer a holding and are not shown; there is no
   realised day P&L in this version.
 - The percentage is the change over the value at the previous close of the
   units held then, plus the cost of units bought since.
 - With fewer than two stored closes, or no close at all, the screen shows a
-  dash.
+  dash; so does a price that is split-adjusted.
 
 **Splits and bonuses.** Prices are stored as traded, so on the ex-date the
 previous close is first scaled to the new share count (a 1:2 split halves it; a
