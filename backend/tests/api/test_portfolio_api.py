@@ -370,7 +370,7 @@ def test_accounts_summary_lists_every_account(book, client):
     empty = rows[1]
     assert empty == {
         "account_id": "ACC4", "name": "Archive", "institution": "HDFC", "account_type": "BANK",
-        "is_active": True, "holdings": 0, "market_value": "0.00", "cost_basis": "0.00",
+        "is_active": True, "holdings": 0, "unpriced": 0, "market_value": "0.00", "cost_basis": "0.00",
         "unrealized_gain": "0.00", "unrealized_gain_pct": None,
         "day_change": None, "day_change_pct": None,
     }
@@ -385,7 +385,7 @@ def test_accounts_summary_totals_match_holdings(book, client):
 
     assert acc1 == {
         "account_id": "ACC1", "name": "Zerodha", "institution": "Zerodha", "account_type": "DEMAT",
-        "is_active": True, "holdings": 3, "market_value": "88814.00", "cost_basis": "85000.00",
+        "is_active": True, "holdings": 3, "unpriced": 0, "market_value": "88814.00", "cost_basis": "85000.00",
         "unrealized_gain": "3814.00", "unrealized_gain_pct": "4.49",
         "day_change": "1800.00", "day_change_pct": "2.52",
     }
@@ -420,3 +420,17 @@ def test_accounts_summary_day_change_is_null_without_a_previous_close(client):
 
 def test_accounts_summary_defaults_to_today(client):
     assert client.get("/portfolio/accounts").json() == _accounts(client)
+
+
+def test_accounts_summary_counts_unpriced_holdings(book, client):
+    book.add_all([Account(id="ACC2", name="Groww", institution="Groww", account_type="DEMAT"),
+                  make("NOPRICE", "No price", "EQUITY")])
+    book.commit()
+    LedgerService(book).book(account_id="ACC2", instrument_id="NOPRICE", txn_type=TxnType.BUY,
+                             trade_date=date(2026, 9, 1), quantity=Decimal("5"), price=Decimal("10"))
+    book.commit()
+
+    by_id = {r["account_id"]: r for r in _accounts(client)}
+
+    assert (by_id["ACC2"]["holdings"], by_id["ACC2"]["unpriced"]) == (1, 1)
+    assert by_id["ACC1"]["unpriced"] == 0

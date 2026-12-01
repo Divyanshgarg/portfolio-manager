@@ -497,6 +497,8 @@ export interface components {
             market_value: string;
             /** Name */
             name: string;
+            /** Unpriced */
+            unpriced: number;
             /** Unrealized Gain */
             unrealized_gain: string;
             /** Unrealized Gain Pct */

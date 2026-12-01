@@ -260,6 +260,7 @@ class AccountSummaryOut(BaseModel):
     account_type: str
     is_active: bool
     holdings: int
+    unpriced: int
     market_value: Decimal
     cost_basis: Decimal
     unrealized_gain: Decimal

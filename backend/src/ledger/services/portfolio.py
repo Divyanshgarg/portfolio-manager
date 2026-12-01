@@ -68,6 +68,7 @@ class AccountSummary:
     account_type: str
     is_active: bool
     holdings: int
+    unpriced: int
     market_value: Decimal
     cost_basis: Decimal
     unrealized_gain: Decimal
@@ -238,6 +239,7 @@ class PortfolioService:
                 account_type=account.account_type,
                 is_active=account.is_active,
                 holdings=total.positions,
+                unpriced=total.unpriced,
                 market_value=total.market_value,
                 cost_basis=total.cost_basis,
                 unrealized_gain=total.unrealized_gain,

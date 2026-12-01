@@ -110,11 +110,11 @@ export const ticker: Ticker[] = [
 
 export const accountSummaries: AccountSummary[] = [
   { account_id: "ZERODHA", name: "Zerodha", institution: "Zerodha", account_type: "DEMAT",
-    is_active: true, holdings: 2, market_value: "483090.00", cost_basis: "350000.00",
+    is_active: true, holdings: 2, unpriced: 0, market_value: "483090.00", cost_basis: "350000.00",
     unrealized_gain: "133090.00", unrealized_gain_pct: "38.03", day_change: null,
     day_change_pct: null },
   { account_id: "KUVERA", name: "Kuvera", institution: "Kuvera", account_type: "DEMAT",
-    is_active: true, holdings: 1, market_value: "134701.59", cost_basis: "110172.58",
+    is_active: true, holdings: 1, unpriced: 0, market_value: "134701.59", cost_basis: "110172.58",
     unrealized_gain: "24529.01", unrealized_gain_pct: "22.26", day_change: null,
     day_change_pct: null },
 ];
