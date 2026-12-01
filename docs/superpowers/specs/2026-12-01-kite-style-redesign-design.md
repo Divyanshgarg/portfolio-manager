@@ -232,8 +232,11 @@ API additions (no breaking changes):
    adjusted by the ledger, so on an ex-date `units × (close − prev_close)`
    would show a false move. When a SPLIT or BONUS for the instrument has an
    ex-date after the previous close date and on or before `d`, `prev_close`
-   is scaled by the action's ratio (`× ratio_from / ratio_to`) before the
-   day change is computed. Tests cover a split day and a bonus day.
+   is scaled before the day change is computed: a split of `ratio_from` old
+   into `ratio_to` new scales it by `ratio_from / ratio_to`; a bonus of
+   `ratio_to` new per `ratio_from` held scales it by
+   `ratio_from / (ratio_from + ratio_to)`. Bonus units count as held at the
+   previous close (not as a zero-cost purchase). Tests cover a split day and a bonus day.
 2. **Index instruments elsewhere.** The NIFTY row uses asset class EQUITY
    (it is never held, so it never reaches allocation or totals). INDEX
    instruments are already excluded from the transaction form; they stay
