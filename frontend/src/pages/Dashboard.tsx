@@ -1,16 +1,17 @@
 import { Link } from "react-router";
 import { useSummary } from "../api/queries";
 import { Badge } from "../components/Badge";
-import { Card, Stat } from "../components/Card";
+import { Card } from "../components/Card";
+import { Change } from "../components/Change";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
-import { DASH, formatINR, formatPct, signOf } from "../lib/money";
-import { AllocationDonut } from "./dashboard/AllocationDonut";
+import { DASH, formatINR } from "../lib/money";
+import { AccountsList } from "./dashboard/AccountsList";
+import { AllocationBar } from "./dashboard/AllocationBar";
 import { freshnessParts } from "./dashboard/freshness";
+import { BigFigure, Figure } from "./dashboard/Figures";
 import { RefreshPrices } from "./dashboard/RefreshPrices";
 import { ValueChart } from "./dashboard/ValueChart";
-
-const TONE = { 1: "gain", 0: "neutral", [-1]: "loss" } as const;
 
 export default function Dashboard() {
   const summary = useSummary();
@@ -31,32 +32,45 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title="Dashboard" actions={<RefreshPrices />} />
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
         <span>{fresh.headline}</span>
         {fresh.warnings.map((w) => <Badge key={w} tone="warning">{w}</Badge>)}
       </div>
       {s.positions === 0 ? (
         <EmptyState title="No holdings yet">
-          <Link to="/transactions" className="text-sky-700 underline dark:text-sky-400">Add a transaction</Link>
+          <Link to="/transactions" className="text-accent underline">Add a transaction</Link>
         </EmptyState>
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Stat label="Net worth" value={unpriced ? DASH : formatINR(s.market_value)} testId="net-worth" />
-            <Stat label="Invested" value={formatINR(s.cost_basis)} testId="invested" />
-            <Stat label="Unrealized gain" testId="unrealized-gain"
-              value={unpriced ? DASH : formatINR(s.unrealized_gain, { signed: true })}
-              tone={unpriced ? "neutral" : TONE[signOf(s.unrealized_gain)]}
-              sub={unpriced ? undefined : formatPct(s.unrealized_gain_pct, { signed: true })} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-4">
+              <BigFigure label="Current value" testId="net-worth" value={unpriced ? DASH : formatINR(s.market_value)} />
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Figure label="Invested"><span data-testid="invested">{formatINR(s.cost_basis)}</span></Figure>
+                <Figure label="Total P&L">
+                  <span data-testid="unrealized-gain">
+                    {unpriced ? DASH : <Change value={s.unrealized_gain} pct={s.unrealized_gain_pct} />}
+                  </span>
+                </Figure>
+                <Figure label="Day's change" hint="Since each holding's previous close">
+                  <span data-testid="day-change"><Change value={s.day_change} pct={s.day_change_pct} /></span>
+                </Figure>
+              </div>
+            </div>
+            <div className="space-y-4">
+              {unpriced ? (
+                <Card title="Allocation">
+                  <EmptyState title="No prices yet">Refresh prices to value your holdings.</EmptyState>
+                </Card>
+              ) : (
+                <>
+                  <AllocationBar classes={s.by_asset_class} />
+                  <AccountsList />
+                </>
+              )}
+            </div>
           </div>
           <ValueChart today={s.as_of} />
-          {unpriced ? (
-            <Card title="Allocation">
-              <EmptyState title="No prices yet">Refresh prices to value your holdings.</EmptyState>
-            </Card>
-          ) : (
-            <AllocationDonut classes={s.by_asset_class} />
-          )}
         </div>
       )}
     </>

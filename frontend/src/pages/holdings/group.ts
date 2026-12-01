@@ -29,8 +29,8 @@ export function groupHoldings(holdings: Holding[], classes: ClassWeight[]): Hold
   return groups;
 }
 
-export type SortKey = "instrument_name" | "account_name" | "quantity" | "cost_basis"
-  | "market_value" | "unrealized_gain" | "unrealized_gain_pct" | "weight_pct";
+export type SortKey = "instrument_name" | "account_name" | "quantity" | "avg_cost" | "price"
+  | "market_value" | "unrealized_gain" | "unrealized_gain_pct" | "day_change_pct";
 
 const TEXT_KEYS = new Set<SortKey>(["instrument_name", "account_name"]);
 

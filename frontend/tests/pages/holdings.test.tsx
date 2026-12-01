@@ -8,7 +8,8 @@ import { server } from "../msw/server";
 import { renderRoute } from "../render";
 
 const rowIds = (table: HTMLElement) =>
-  within(table).getAllByRole("link").map((a) => a.getAttribute("href"));
+  within(table).getAllByRole("link").map((a) => a.getAttribute("href"))
+    .filter((h) => h?.startsWith("/instruments/"));
 
 describe("Holdings", () => {
   it("groups by asset class with subtotals", async () => {
@@ -31,19 +32,60 @@ describe("Holdings", () => {
     expect(hdfc).toHaveTextContent("₹1,76,940.00");
     expect(hdfc).toHaveTextContent("-₹21,060.00");
     expect(hdfc).toHaveTextContent("-10.64%");
-    expect(hdfc).toHaveTextContent("28.64%");
-    expect(hdfc).toHaveTextContent("on 06 Oct 2026");
+    expect(hdfc).toHaveTextContent("₹737.25");
+    expect(hdfc).toHaveTextContent("06 Oct 2026");
+  });
+
+  it("lists the columns in order", async () => {
+    renderRoute("/holdings");
+
+    const equity = await screen.findByRole("table", { name: "Equity holdings" });
+    const heads = within(equity).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(heads).toEqual(["", "Instrument", "Account", "Qty", "Avg cost", "LTP", "Current value", "P&L", "P&L %", "Day %"]);
+  });
+
+  it("links the account cell and shows the average cost", async () => {
+    server.use(http.get(`${API}/holdings`, () =>
+      HttpResponse.json([{ ...f.holdings[1], avg_cost: "825.0000" }])));
+    renderRoute("/holdings");
+
+    const row = within(await screen.findByRole("table", { name: "Equity holdings" }))
+      .getByRole("row", { name: /HDFC Bank/ });
+    expect(within(row).getByRole("link", { name: "Zerodha" })).toHaveAttribute("href", "/accounts/ZERODHA");
+    expect(row).toHaveTextContent("₹825.00");
+  });
+
+  it("holdings shows Day % per row", async () => {
+    server.use(http.get(`${API}/holdings`, () => HttpResponse.json([
+      { ...f.holdings[1], prev_close: "730.1000", day_change: "1716.00", day_change_pct: "0.98" },
+    ])));
+    renderRoute("/holdings");
+
+    const row = within(await screen.findByRole("table", { name: "Equity holdings" }))
+      .getByRole("row", { name: /HDFC Bank/ });
+    expect(within(row).getByText("+0.98%")).toHaveClass("text-gain");
+    const phone = within(screen.getByRole("list", { name: "Equity holdings (phone)" }));
+    expect(phone.getByRole("listitem")).toHaveTextContent("Day +0.98%");
+  });
+
+  it("shows a dash when day change is null", async () => {
+    renderRoute("/holdings");
+
+    const row = within(await screen.findByRole("table", { name: "Equity holdings" }))
+      .getByRole("row", { name: /HDFC Bank/ });
+    const cells = within(row).getAllByRole("cell");
+    expect(cells[cells.length - 1]).toHaveTextContent("—");
   });
 
   it("sorts within a group when a column header is clicked, then reverses", async () => {
     renderRoute("/holdings");
     const equity = await screen.findByRole("table", { name: "Equity holdings" });
 
-    await userEvent.click(within(equity).getByRole("button", { name: "Gain %" }));
+    await userEvent.click(within(equity).getByRole("button", { name: "P&L %" }));
     expect(rowIds(equity)).toEqual(["/instruments/HDFCBANK", "/instruments/INFY"]);
-    expect(within(equity).getByRole("columnheader", { name: "Gain %" })).toHaveAttribute("aria-sort", "ascending");
+    expect(within(equity).getByRole("columnheader", { name: "P&L %" })).toHaveAttribute("aria-sort", "ascending");
 
-    await userEvent.click(within(equity).getByRole("button", { name: "Gain %" }));
+    await userEvent.click(within(equity).getByRole("button", { name: "P&L %" }));
     expect(rowIds(equity)).toEqual(["/instruments/INFY", "/instruments/HDFCBANK"]);
   });
 
@@ -67,7 +109,7 @@ describe("Holdings", () => {
 
     const row = within(await screen.findByRole("table", { name: "Hybrid holdings" }))
       .getByRole("row", { name: /HDFC Flexi/ });
-    expect(row).toHaveTextContent("₹45.6789 on");
+    expect(row).toHaveTextContent("₹45.6789");
   });
 
   it("flags an adjusted price", async () => {
