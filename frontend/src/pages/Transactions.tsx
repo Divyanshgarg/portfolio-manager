@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import type { Transaction } from "../api/client";
 import { useAccounts, useInstruments, useTransactions } from "../api/queries";
 import { Badge } from "../components/Badge";
@@ -47,8 +48,12 @@ export default function Transactions() {
   return (
     <>
       <PageHeader title="Transactions" actions={
-        <button type="button" onClick={() => setAdding(true)}
-          className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white">New transaction</button>
+        <>
+          <Link to="/import"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium dark:border-slate-700">Import</Link>
+          <button type="button" onClick={() => setAdding(true)}
+            className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white">New transaction</button>
+        </>
       } />
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">

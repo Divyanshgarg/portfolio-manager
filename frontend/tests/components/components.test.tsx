@@ -2,11 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError } from "../../src/api/client";
+import { ApiError, type HoldingsPreview as PreviewData } from "../../src/api/client";
 import { Dialog } from "../../src/components/Dialog";
 import { SelectField, TextField } from "../../src/components/Field";
 import { RangeButtons } from "../../src/components/RangeButtons";
 import { ErrorState } from "../../src/components/States";
+import { HoldingsPreview } from "../../src/pages/import/HoldingsPreview";
 
 describe("Dialog", () => {
   it("gives Close a 44px touch target", () => {
@@ -160,5 +161,31 @@ describe("ErrorState", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("database unavailable");
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+});
+
+describe("HoldingsPreview", () => {
+  const preview: PreviewData = {
+    client_id: "AB1234", as_of: "2026-11-30", blocking: [], warnings: [], skipped: [],
+    totals: { equity: "30000.00", mf: "0.00" }, new_instruments: [],
+    holdings: [{
+      sheet: "equity", row_number: 24, symbol: "INFY", isin: "INE009A01021", category: "",
+      quantity: "10", average_price: "1500.0000", cost: "15000.00", flags: [], instrument_id: "INFY",
+    }],
+  };
+  const show = (over: Partial<PreviewData>) =>
+    render(<HoldingsPreview preview={{ ...preview, ...over }} committing={false}
+      onAssetClass={() => {}} onImport={() => {}} />);
+
+  it("disables Import while anything blocks it", () => {
+    show({ blocking: ["This account already has transactions."], warnings: ["Old report."] });
+    expect(screen.getByText("This account already has transactions.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+  });
+
+  it("keeps Import enabled for warnings alone", () => {
+    show({ warnings: ["This report is from 2026-11-01."] });
+    expect(screen.getByText("This report is from 2026-11-01.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import" })).toBeEnabled();
   });
 });

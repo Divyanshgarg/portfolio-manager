@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import {
   api,
   type AccountCreate,
+  type HoldingsUpload,
   type InstrumentCreate,
   type LotFilter,
   type TransactionCreate,
@@ -24,6 +25,7 @@ export const keys = {
   accounts: ["accounts"] as const,
   instruments: ["instruments"] as const,
   instrument: (instrumentId: string) => ["instruments", instrumentId] as const,
+  imports: ["imports"] as const,
   // Not under "prices": invalidateLedger must not refetch it.
   refreshStatus: ["refreshStatus"] as const,
 };
@@ -116,5 +118,32 @@ export function useCreateInstrument() {
   return useMutation({
     mutationFn: (body: InstrumentCreate) => api.createInstrument(body),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.instruments }),
+  });
+}
+
+export const useImports = () => useQuery({ queryKey: keys.imports, queryFn: api.imports });
+
+export function usePreviewHoldings() {
+  return useMutation({ mutationFn: (body: HoldingsUpload) => api.previewHoldings(body) });
+}
+
+/** A commit books transactions and may create instruments, so both are reloaded. */
+export function useCommitHoldings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: HoldingsUpload) => api.commitHoldings(body),
+    onSuccess: () => Promise.all([
+      invalidateLedger(qc),
+      qc.invalidateQueries({ queryKey: keys.imports }),
+      qc.invalidateQueries({ queryKey: keys.instruments }),
+    ]),
+  });
+}
+
+export function useUndoImport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (batchId: string) => api.undoImport(batchId),
+    onSuccess: () => Promise.all([invalidateLedger(qc), qc.invalidateQueries({ queryKey: keys.imports })]),
   });
 }
