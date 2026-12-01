@@ -86,6 +86,8 @@ class OpenLot:
     remaining_cost: Decimal
     cost_per_unit: Decimal
     is_bonus: bool
+    opened_by: TxnType
+    imported: bool  # opened by a transaction from a holdings/statement import
 
 
 def _day_total(changes: list[DayChange]) -> tuple[Decimal | None, Decimal | None]:
@@ -136,13 +138,25 @@ class PortfolioService:
             }, key=lambda pair: pair[0])
             # Open lots are already on the post-action basis. Units that arrived
             # after the close date did not move with it: they carry zero change.
+            # Only a manually booked BUY is new money at its cost. A transfer or an
+            # imported holding was already held; a merger has no comparable close.
+            window_lots = [
+                lot for lot in lots.get((v.account_id, v.instrument_id), [])
+                if lot.acquired_on > prev.price_date
+            ]
+            if any(
+                lot.opened_by is TxnType.MERGER_IN and lot.acquired_on <= v.price_date
+                for lot in window_lots
+            ):
+                pairs.append((v, None))
+                continue
             new_units = [
                 NewUnits(
                     lot.remaining_quantity,
                     lot.cost_per_unit if lot.acquired_on <= v.price_date else v.price,
                 )
-                for lot in lots.get((v.account_id, v.instrument_id), [])
-                if lot.acquired_on > prev.price_date
+                for lot in window_lots
+                if lot.opened_by is TxnType.BUY and not lot.imported
             ]
             if sum((n.quantity for n in new_units), ZERO) > v.quantity:
                 pairs.append((v, None))  # inconsistent inputs: no figure beats a wrong one
@@ -243,6 +257,11 @@ class PortfolioService:
         """
         events = RecomputeService(self.session).ledger_events(instrument_id)
         bonus_ids = {e.txn_id for e in events if e.txn_type is TxnType.BONUS}
+        kinds = {e.txn_id: e.txn_type for e in events}
+        imported_ids = {
+            t.id for t in TransactionRepository(self.session).list_for_replay(instrument_id)
+            if t.import_batch_id is not None
+        }
         lots = [
             OpenLot(
                 lot_id=lot.lot_id,
@@ -253,6 +272,8 @@ class PortfolioService:
                 remaining_cost=money(lot.remaining_cost),
                 cost_per_unit=price(lot.remaining_cost / lot.remaining_quantity),
                 is_bonus=lot.lot_id in bonus_ids,
+                opened_by=kinds.get(lot.lot_id, TxnType.BUY),
+                imported=lot.lot_id in imported_ids,
             )
             for lot in replay(events, as_of=as_of).lots
             if lot.remaining_quantity > ZERO

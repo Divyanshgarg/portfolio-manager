@@ -268,9 +268,7 @@ class PriceService:
 
 
 def build_price_service(session: Session, client: httpx.Client, today: date) -> PriceService:
-    """The service wired to the real sources, pausing between requests.
-
-    """
+    """The service wired to the real sources, pausing between requests."""
     # Exists solely for the sidecar test, which launches a subprocess against a
     # dead port and cannot inject arguments. It drops pacing and retry backoff
     # to zero, which against live NSE/BSE would hammer them. Never set it in a

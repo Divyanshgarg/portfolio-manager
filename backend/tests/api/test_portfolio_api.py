@@ -215,6 +215,43 @@ def test_buy_on_latest_close_date_uses_cost(book, client):
     assert _holdings(client)["ALPHA"]["day_change"] == "40.00"
 
 
+def _holding_in(client, instrument_id, account_id):
+    return next(h for h in client.get("/holdings", params={"as_of": "2026-09-18"}).json()
+                if h["instrument_id"] == instrument_id and h["account_id"] == account_id)
+
+
+def test_a_transfer_in_on_the_latest_close_date_counts_as_held_at_the_previous_close(book, client):
+    _new_stock(book, "ALPHA", ("700", "714"), [(date(2026, 9, 1), "10", "700")])
+    book.add(Account(id="ACC2", name="Groww", institution="Groww", account_type="DEMAT"))
+    book.commit()
+    svc = LedgerService(book)
+    for acct, kind in (("ACC1", TxnType.TRANSFER_OUT), ("ACC2", TxnType.TRANSFER_IN)):
+        svc.book(account_id=acct, instrument_id="ALPHA", txn_type=kind, trade_date=FRIDAY,
+                 quantity=Decimal("10"), price=Decimal("690"))
+    book.commit()
+
+    assert _holding_in(client, "ALPHA", "ACC2")["day_change"] == "140.00"
+
+
+def test_a_holdings_import_on_the_latest_close_date_counts_as_held_at_the_previous_close(book, client):
+    _new_stock(book, "ALPHA", ("700", "714"), [])
+    LedgerService(book).book(account_id="ACC1", instrument_id="ALPHA", txn_type=TxnType.BUY,
+                             trade_date=FRIDAY, quantity=Decimal("10"), price=Decimal("710"),
+                             import_batch_id="B1")
+    book.commit()
+
+    assert _holdings(client)["ALPHA"]["day_change"] == "140.00"
+
+
+def test_a_merger_in_within_the_window_has_no_day_change(book, client):
+    _new_stock(book, "ALPHA", ("700", "714"), [(date(2026, 9, 1), "10", "700")])
+    LedgerService(book).book(account_id="ACC1", instrument_id="ALPHA", txn_type=TxnType.MERGER_IN,
+                             trade_date=FRIDAY, quantity=Decimal("5"), price=Decimal("700"))
+    book.commit()
+
+    assert _holdings(client)["ALPHA"]["day_change"] is None
+
+
 def test_single_close_has_null_day_change(book, client):
     _new_stock(book, "ALPHA", (None, "714"), [(THURSDAY, "10", "700")])
 
