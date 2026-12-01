@@ -136,6 +136,7 @@ export function useCommitHoldings() {
       invalidateLedger(qc),
       qc.invalidateQueries({ queryKey: keys.imports }),
       qc.invalidateQueries({ queryKey: keys.instruments }),
+      qc.invalidateQueries({ queryKey: keys.refreshStatus }),
     ]),
   });
 }
