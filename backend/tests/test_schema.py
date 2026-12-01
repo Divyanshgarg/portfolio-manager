@@ -77,3 +77,10 @@ def test_transactions_cannot_be_updated_or_deleted():
         with pytest.raises(Exception, match="append-only"):
             s.execute(text("DELETE FROM transactions WHERE id = 'T1'"))
             s.commit()
+
+
+def test_import_batches_table_exists_with_its_partial_index():
+    names = inspect(engine).get_table_names()
+    assert "import_batches" in names
+    indexes = {i["name"] for i in inspect(engine).get_indexes("import_batches")}
+    assert "ix_import_batches_client_live" in indexes

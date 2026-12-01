@@ -226,3 +226,13 @@ def test_an_action_on_an_unheld_instrument_books_nothing(seeded):
     seeded.commit()
 
     assert svc.apply_corporate_action(action) == []
+
+
+def test_book_stores_the_import_batch_id(seeded):
+    svc = LedgerService(seeded)
+    t = svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+                 trade_date=date(2021, 3, 12), quantity=Decimal("10"),
+                 price=Decimal("100"), import_batch_id="B1")
+    seeded.commit()
+
+    assert t.import_batch_id == "B1"

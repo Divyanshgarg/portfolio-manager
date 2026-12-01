@@ -27,7 +27,7 @@ from ledger.desktop.ports import free_loopback_port
 from ledger.desktop.postgres import AlreadyRunning, PostgresCluster
 from ledger.desktop.settings import load_or_create_settings
 
-ONE_BEFORE_HEAD = "d3b2e4f5a6c7"
+ONE_BEFORE_HEAD = "e4c3f5a6b7d8"
 REPO = resource_dir()
 SCRATCH_PASSWORD = "importer-scratch-secret"
 
