@@ -270,3 +270,42 @@ def test_split_day_buy_keeps_its_own_cost(book, client):
 
     assert alpha["quantity"] == "30.0000"
     assert alpha["day_change"] == "10.00"
+
+
+def test_bonus_units_count_as_held_at_the_adjusted_previous_close(book, client):
+    """10 held, 1:1 bonus on Friday: 20 units, previous close 200 -> 100, 20 x (101 - 100)."""
+    _new_stock(book, "ALPHA", ("200", "101"), [(date(2026, 9, 1), "10", "200")])
+    LedgerService(book).book(account_id="ACC1", instrument_id="ALPHA", txn_type=TxnType.BONUS,
+                             trade_date=FRIDAY, quantity=Decimal("0"), price=Decimal("0"),
+                             ratio_from=1, ratio_to=1)
+    book.commit()
+
+    alpha = _holdings(client)["ALPHA"]
+
+    assert alpha["quantity"] == "20.0000"
+    assert alpha["day_change"] == "20.00"
+
+
+def test_a_price_carried_across_a_split_has_no_day_change(book, client):
+    """Saturday: the Friday close is carried across a Saturday split, so price and quantity differ in basis."""
+    _new_stock(book, "ALPHA", ("200", "202"), [(date(2026, 9, 1), "10", "200")],
+               split=(date(2026, 9, 19), 1, 2))
+
+    alpha = {h["instrument_id"]: h for h in
+             client.get("/holdings", params={"as_of": "2026-09-19"}).json()}["ALPHA"]
+
+    assert alpha["price_adjusted"] is True
+    assert alpha["day_change"] is None
+    assert alpha["day_change_pct"] is None
+
+
+def test_units_bought_after_the_price_date_contribute_no_change(book, client):
+    """Saturday as_of, Friday close: 10 held gain 10 x (110 - 100); 5 bought Saturday add nothing."""
+    _new_stock(book, "ALPHA", ("100", "110"), [(date(2026, 9, 1), "10", "100"),
+                                               (date(2026, 9, 19), "5", "120")])
+
+    alpha = {h["instrument_id"]: h for h in
+             client.get("/holdings", params={"as_of": "2026-09-19"}).json()}["ALPHA"]
+
+    assert alpha["quantity"] == "15.0000"
+    assert alpha["day_change"] == "100.00"

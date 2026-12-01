@@ -81,7 +81,8 @@ class PriceRepository:
         """For each (instrument_id, on), the latest price strictly before `on`.
 
         One query for all of them. An instrument with nothing earlier is
-        absent from the result.
+        absent from the result. Keeps one `on` per instrument (the last given),
+        so callers pass one price date per instrument.
         """
         wanted = dict(points)
         if not wanted:
