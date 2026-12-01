@@ -217,3 +217,9 @@ def test_totals_mismatch_warns_per_sheet(seeded):
 def test_totals_within_a_rupee_do_not_warn(seeded):
     s = snap(eq(), invested={"equity": Decimal("14506.00"), "mf": Decimal("0")})
     assert plan(seeded, s, no_lookup).warnings == ()
+
+
+def test_a_plan_with_no_holdings_is_blocked(seeded):
+    p = plan(seeded, snap(), no_lookup)
+    assert p.holdings == ()
+    assert "Nothing to import: every row was skipped." in p.blocking

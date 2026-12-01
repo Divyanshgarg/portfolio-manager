@@ -20,6 +20,7 @@ _SHEETS: dict[Sheet, tuple[str, str]] = {  # sheet -> (workbook tab, category co
 _QTY = Decimal("0.0001")
 _MONEY = Decimal("0.01")
 _AS_ON = re.compile(r"as on (\d{4}-\d{2}-\d{2})")
+_ISIN = re.compile(r"[A-Z0-9]{12}")
 _FLAG_COLUMNS = ("Quantity Discrepant", "Quantity Pledged (Margin)", "Quantity Pledged (Loan)")
 
 
@@ -149,12 +150,16 @@ def _read_sheet(ws, kind: Sheet, category_col: str) -> dict:
         if quantity == 0:
             skipped.append(SkippedRow(kind, number, symbol, "quantity is 0"))
             continue
+        isin = _text(cell(row, "ISIN"))
+        if not _ISIN.fullmatch(isin):
+            skipped.append(SkippedRow(kind, number, symbol, "no valid ISIN"))
+            continue
         flagged = any(_number(cell(row, c)) != 0 for c in _FLAG_COLUMNS)
         rows.append(HoldingRow(
             sheet=kind,
             row_number=number,
             symbol=symbol,
-            isin=_text(cell(row, "ISIN")),
+            isin=isin,
             category=_text(cell(row, category_col)),
             quantity=quantity,
             average_price=_number(cell(row, "Average Price")),

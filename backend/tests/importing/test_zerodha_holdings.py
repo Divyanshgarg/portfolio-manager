@@ -95,3 +95,11 @@ def test_reads_all_rows_when_sheet_dimension_is_a1():
 def test_invalid_date_rejected():
     with pytest.raises(NotAHoldingsReport, match="2026-13-45"):
         read_holdings(build_holdings_xlsx(equity=[EQ_ROW], funds=[], as_of="2026-13-45"))
+
+
+@pytest.mark.parametrize("isin", ["", "   ", "INE009A010211", "INE009A0102", "ine009a01021"])
+def test_row_without_a_valid_isin_is_skipped(isin):
+    snap = read_holdings(build_holdings_xlsx(equity=[EQ_ROW | {"ISIN": isin}], funds=[]))
+    assert snap.rows == ()
+    (skipped,) = snap.skipped
+    assert (skipped.sheet, skipped.symbol, skipped.reason) == ("equity", "INFY", "no valid ISIN")

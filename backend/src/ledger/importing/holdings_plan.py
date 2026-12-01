@@ -120,6 +120,8 @@ def _blockers(session: Session, snapshot: HoldingsSnapshot, account: Account | N
             f"Holdings for Zerodha client {snapshot.client_id} are already imported "
             f"into {holder.name if holder else other.account_id}."
         )
+    if not snapshot.rows:
+        blocking.append("Nothing to import: every row was skipped.")
     if snapshot.as_of > today:
         blocking.append(f"The statement date {snapshot.as_of} is in the future.")
     return blocking
