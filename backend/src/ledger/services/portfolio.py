@@ -61,6 +61,22 @@ class Holding:
 
 
 @dataclass(frozen=True, slots=True)
+class AccountSummary:
+    account_id: str
+    name: str
+    institution: str
+    account_type: str
+    is_active: bool
+    holdings: int
+    market_value: Decimal
+    cost_basis: Decimal
+    unrealized_gain: Decimal
+    unrealized_gain_pct: Decimal | None
+    day_change: Decimal | None
+    day_change_pct: Decimal | None
+
+
+@dataclass(frozen=True, slots=True)
 class OpenLot:
     lot_id: str
     account_id: str
@@ -183,6 +199,38 @@ class PortfolioService:
             h.instrument_name,
             h.account_id,
         ))
+
+    def accounts(self, as_of: date) -> list[AccountSummary]:
+        """Every account with its totals on `as_of`, accounts without holdings
+        included: active first, then largest value, then name."""
+        by_account: dict[str, list[tuple[PositionValue, DayChange | None]]] = {}
+        for pair in self._with_day_change(as_of):
+            by_account.setdefault(pair[0].account_id, []).append(pair)
+        rows = []
+        for account in AccountRepository(self.session).list_all():
+            pairs = by_account.get(account.id, [])
+            values = tuple(v for v, _ in pairs)
+            total = summarize(values, as_of)
+            changes = [c for _, c in pairs if c is not None]
+            change = money(sum((c.change for c in changes), ZERO)) if changes else None
+            rows.append(AccountSummary(
+                account_id=account.id,
+                name=account.name,
+                institution=account.institution,
+                account_type=account.account_type,
+                is_active=account.is_active,
+                holdings=total.positions,
+                market_value=total.market_value,
+                cost_basis=total.cost_basis,
+                unrealized_gain=total.unrealized_gain,
+                unrealized_gain_pct=pct(total.unrealized_gain, priced_cost(values)),
+                day_change=change,
+                day_change_pct=(
+                    None if change is None
+                    else pct(change, money(sum((c.base for c in changes), ZERO)))
+                ),
+            ))
+        return sorted(rows, key=lambda r: (not r.is_active, -r.market_value, r.name))
 
     def open_lots(
         self, as_of: date, instrument_id: str | None = None, account_id: str | None = None

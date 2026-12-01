@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from ledger.api.deps import get_session, get_today
-from ledger.api.schemas import HoldingOut, LotOut, PortfolioSummaryOut
+from ledger.api.schemas import AccountSummaryOut, HoldingOut, LotOut, PortfolioSummaryOut
 from ledger.services.portfolio import PortfolioService
 
 router = APIRouter(tags=["portfolio"])
@@ -19,6 +19,18 @@ def portfolio_summary(
     """Net worth, cost, gain and allocation on `as_of`, by default today in India."""
     summary = PortfolioService(session).summary(as_of or today)
     return PortfolioSummaryOut.model_validate(summary, from_attributes=True)
+
+
+@router.get("/portfolio/accounts", response_model=list[AccountSummaryOut])
+def portfolio_accounts(
+    as_of: date | None = None,
+    session: Session = Depends(get_session),
+    today: date = Depends(get_today),
+):
+    """Every account with its value, gain and day change on `as_of`, by default
+    today in India. Accounts without holdings are listed with zero values."""
+    rows = PortfolioService(session).accounts(as_of or today)
+    return [AccountSummaryOut.model_validate(r, from_attributes=True) for r in rows]
 
 
 @router.get("/holdings", response_model=list[HoldingOut])

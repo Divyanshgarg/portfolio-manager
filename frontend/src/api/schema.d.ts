@@ -206,6 +206,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolio/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Portfolio Accounts
+         * @description Every account with its value, gain and day change on `as_of`, by default
+         *     today in India. Accounts without holdings are listed with zero values.
+         */
+        get: operations["portfolio_accounts_portfolio_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portfolio/summary": {
         parameters: {
             query?: never;
@@ -430,6 +451,33 @@ export interface components {
             is_active: boolean;
             /** Name */
             name: string;
+        };
+        /** AccountSummaryOut */
+        AccountSummaryOut: {
+            /** Account Id */
+            account_id: string;
+            /** Account Type */
+            account_type: string;
+            /** Cost Basis */
+            cost_basis: string;
+            /** Day Change */
+            day_change: string | null;
+            /** Day Change Pct */
+            day_change_pct: string | null;
+            /** Holdings */
+            holdings: number;
+            /** Institution */
+            institution: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Market Value */
+            market_value: string;
+            /** Name */
+            name: string;
+            /** Unrealized Gain */
+            unrealized_gain: string;
+            /** Unrealized Gain Pct */
+            unrealized_gain_pct: string | null;
         };
         /**
          * AccountType
@@ -1272,6 +1320,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LotOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portfolio_accounts_portfolio_accounts_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummaryOut"][];
                 };
             };
             /** @description Validation Error */

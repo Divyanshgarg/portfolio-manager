@@ -253,6 +253,29 @@ class HoldingOut(PositionValueOut):
         return None if v is None else str(v)
 
 
+class AccountSummaryOut(BaseModel):
+    account_id: str
+    name: str
+    institution: str
+    account_type: str
+    is_active: bool
+    holdings: int
+    market_value: Decimal
+    cost_basis: Decimal
+    unrealized_gain: Decimal
+    unrealized_gain_pct: Decimal | None
+    day_change: Decimal | None
+    day_change_pct: Decimal | None
+
+    @field_serializer("market_value", "cost_basis", "unrealized_gain")
+    def _decimal_as_string(self, v: Decimal) -> str:
+        return str(v)
+
+    @field_serializer("unrealized_gain_pct", "day_change", "day_change_pct")
+    def _optional_decimal_as_string(self, v: Decimal | None) -> str | None:
+        return None if v is None else str(v)
+
+
 class LotOut(BaseModel):
     lot_id: str
     account_id: str

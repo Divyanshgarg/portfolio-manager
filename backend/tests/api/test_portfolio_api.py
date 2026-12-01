@@ -8,7 +8,7 @@ from sqlalchemy import delete
 from ledger.api.app import create_app
 from ledger.api.deps import get_today
 from ledger.domain.enums import TxnType
-from ledger.models import DailyPrice, Instrument
+from ledger.models import Account, DailyPrice, Instrument
 from ledger.repositories.prices import PriceRepository
 from ledger.services.ledger_service import LedgerService
 
@@ -309,3 +309,68 @@ def test_units_bought_after_the_price_date_contribute_no_change(book, client):
 
     assert alpha["quantity"] == "15.0000"
     assert alpha["day_change"] == "100.00"
+
+
+def _accounts(client, as_of="2026-09-18"):
+    return client.get("/portfolio/accounts", params={"as_of": as_of}).json()
+
+
+def test_accounts_summary_lists_every_account(book, client):
+    book.add_all([
+        Account(id="ACC2", name="Old broker", institution="Old", account_type="DEMAT", is_active=False),
+        Account(id="ACC3", name="Bank", institution="HDFC", account_type="BANK"),
+        Account(id="ACC4", name="Archive", institution="HDFC", account_type="BANK"),
+    ])
+    book.commit()
+
+    rows = _accounts(client)
+
+    # Active first (value, then name), inactive last.
+    assert [r["account_id"] for r in rows] == ["ACC1", "ACC4", "ACC3", "ACC2"]
+    empty = rows[1]
+    assert empty == {
+        "account_id": "ACC4", "name": "Archive", "institution": "HDFC", "account_type": "BANK",
+        "is_active": True, "holdings": 0, "market_value": "0.00", "cost_basis": "0.00",
+        "unrealized_gain": "0.00", "unrealized_gain_pct": None,
+        "day_change": None, "day_change_pct": None,
+    }
+    assert rows[3]["is_active"] is False
+
+
+def test_accounts_summary_totals_match_holdings(book, client):
+    """INFY has a single close, so it adds to value but not to the day change."""
+    [acc1] = _accounts(client)
+
+    assert acc1 == {
+        "account_id": "ACC1", "name": "Zerodha", "institution": "Zerodha", "account_type": "DEMAT",
+        "is_active": True, "holdings": 3, "market_value": "88814.00", "cost_basis": "85000.00",
+        "unrealized_gain": "3814.00", "unrealized_gain_pct": "4.49",
+        "day_change": "1800.00", "day_change_pct": "2.52",
+    }
+
+
+def test_accounts_summary_splits_holdings_between_accounts(book, client):
+    book.add(Account(id="ACC2", name="Groww", institution="Groww", account_type="DEMAT"))
+    book.commit()
+    LedgerService(book).book(account_id="ACC2", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+                             trade_date=date(2026, 9, 1), quantity=Decimal("10"), price=Decimal("700.00"))
+    book.commit()
+
+    by_id = {r["account_id"]: r for r in _accounts(client)}
+
+    assert by_id["ACC2"]["market_value"] == "7310.00"
+    assert by_id["ACC2"]["day_change"] == "180.00"
+    assert by_id["ACC2"]["day_change_pct"] == "2.52"
+    assert by_id["ACC1"]["holdings"] == 3
+    assert by_id["ACC1"]["market_value"] == "88814.00"
+
+
+def test_accounts_summary_day_change_is_null_without_a_previous_close(client):
+    [acc1] = _accounts(client, "2026-09-02")
+
+    assert acc1["day_change"] is None
+    assert acc1["day_change_pct"] is None
+
+
+def test_accounts_summary_defaults_to_today(client):
+    assert client.get("/portfolio/accounts").json() == _accounts(client)
