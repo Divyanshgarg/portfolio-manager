@@ -17,6 +17,22 @@ describe("Instrument detail", () => {
     expect(await screen.findByText(/₹737\.25/)).toBeInTheDocument();
   });
 
+  it("says which source the latest close came from", async () => {
+    renderRoute("/instruments/HDFCBANK");
+
+    expect(await screen.findByText(/Source: NSE/)).toBeInTheDocument();
+  });
+
+  it("names BSE when the latest close came from BSE's file", async () => {
+    server.use(http.get(`${API}/prices/:id`, () => HttpResponse.json([
+      { ...f.prices[0], source: "nse-udiff" },
+      { ...f.prices[1], source: "bse-udiff" },
+    ])));
+    renderRoute("/instruments/HDFCBANK");
+
+    expect(await screen.findByText(/Source: BSE/)).toBeInTheDocument();
+  });
+
   it("lists corporate actions in words and trades with price", async () => {
     renderRoute("/instruments/HDFCBANK");
 

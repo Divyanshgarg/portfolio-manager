@@ -6,7 +6,7 @@ import { Card } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorState, Skeleton } from "../components/States";
 import { formatDate, rangeStart, todayInIndia } from "../lib/dates";
-import { assetClassLabel, txnTypeLabel } from "../lib/labels";
+import { assetClassLabel, priceSourceLabel, txnTypeLabel } from "../lib/labels";
 import { DASH, formatINR, formatPct, formatPrice, formatQty, signOf } from "../lib/money";
 import { txnDetails } from "../lib/txn";
 import { LotsTable } from "./holdings/LotsTable";
@@ -45,6 +45,8 @@ export default function Instrument() {
     ? { close: pricedHolding.price, date: pricedHolding.price_date }
     : lastClose ? { close: lastClose.close, date: lastClose.price_date } : null;
   const latestPending = latest === null && (holdings.isPending || prices.isPending);
+  // The stored close behind the latest price says where it came from: NSE, BSE, AMFI.
+  const latestSource = latest && prices.data?.find((p) => p.price_date === latest.date)?.source;
 
   return (
     <>
@@ -52,7 +54,7 @@ export default function Instrument() {
       <div className="-mt-2 mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
         <Identifiers instrument={instrument.data} />
         {latest
-          ? <span className="tabular-nums"><span className="font-medium text-slate-900 dark:text-slate-100">{formatPrice(latest.close)}</span> as of {formatDate(latest.date)}</span>
+          ? <span className="tabular-nums"><span className="font-medium text-slate-900 dark:text-slate-100">{formatPrice(latest.close)}</span> as of {formatDate(latest.date)}{latestSource && <> · Source: {priceSourceLabel(latestSource)}</>}</span>
           : latestPending
             ? <Skeleton className="h-4 w-32" />
             : <span className="tabular-nums">{DASH}</span>}

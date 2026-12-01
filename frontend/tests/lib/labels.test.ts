@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { corporateActionText } from "../../src/lib/labels";
+import { corporateActionText, priceSourceLabel } from "../../src/lib/labels";
 
 describe("corporateActionText", () => {
   it.each([
@@ -14,5 +14,19 @@ describe("corporateActionText", () => {
   it("is null for other types or missing ratios", () => {
     expect(corporateActionText("BUY", null, null)).toBeNull();
     expect(corporateActionText("BONUS", null, 1)).toBeNull();
+  });
+});
+
+describe("priceSourceLabel", () => {
+  it.each([
+    ["nse-udiff", "NSE"],
+    ["nse-legacy", "NSE"],
+    ["bse-udiff", "BSE"],
+    ["amfi", "AMFI"],
+    ["mfapi", "AMFI via mfapi.in"],
+    ["nse-index", "NSE indices"],
+    ["something-new", "something-new"],
+  ])("%s is %s", (source, label) => {
+    expect(priceSourceLabel(source)).toBe(label);
   });
 });

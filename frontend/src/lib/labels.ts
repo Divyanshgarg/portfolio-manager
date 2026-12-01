@@ -10,7 +10,14 @@ const TXN_TYPES: Record<string, string> = {
   TRANSFER_IN: "Transfer in", TRANSFER_OUT: "Transfer out", REVALUATION: "Revaluation",
 };
 
+// A stored price's `source`, named for a person. Both NSE formats are NSE.
+const PRICE_SOURCES: Record<string, string> = {
+  "nse-udiff": "NSE", "nse-legacy": "NSE", "bse-udiff": "BSE",
+  amfi: "AMFI", mfapi: "AMFI via mfapi.in", "nse-index": "NSE indices",
+};
+
 export const assetClassLabel = (code: string): string => ASSET_CLASSES[code] ?? code;
+export const priceSourceLabel = (source: string): string => PRICE_SOURCES[source] ?? source;
 export const txnTypeLabel = (code: string): string => TXN_TYPES[code] ?? code;
 
 export function corporateActionText(
