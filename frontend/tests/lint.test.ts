@@ -39,7 +39,7 @@ describe("the money rule", () => {
 
 describe("design tokens", () => {
   it("src/**/*.tsx uses no raw palette colour classes", () => {
-    const raw = /\b(slate|gray|zinc|neutral|stone|sky|emerald|rose|amber|red|green|blue|yellow|orange)-\d{2,3}\b|\b(bg-white|text-black)\b|\bbg-black(?!\/)/;
+    const raw = /\b(slate|gray|zinc|neutral|stone|sky|emerald|rose|amber|red|green|blue|yellow|orange)-\d{2,3}\b|\b(bg-white|text-black)\b|\b(bg|text)-black\b(?!\/)/;
     const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith(".tsx") ? [join(dir, e.name)] : []);
     const offenders = walk("src").filter((f) => raw.test(readFileSync(f, "utf8")));

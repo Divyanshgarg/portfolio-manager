@@ -5,6 +5,7 @@ import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
+import { useOrigin } from "../lib/useOrigin";
 import { DASH } from "../lib/money";
 import { assetClassLabel } from "../lib/labels";
 import { AddAccountDialog } from "./setup/AddAccountDialog";
@@ -61,6 +62,7 @@ function Accounts() {
 }
 
 function Instruments() {
+  const from = useOrigin();
   const instruments = useInstruments();
   const [adding, setAdding] = useState(false);
   return (
@@ -85,7 +87,7 @@ function Instruments() {
               {instruments.data.map((i) => (
                 <tr key={i.id} className={ROW}>
                   <td className="py-2 pr-3">
-                    <Link to={`/instruments/${i.id}`} className="text-strong hover:text-accent hover:underline">{i.name}</Link>
+                    <Link to={`/instruments/${i.id}`} state={{ from }} className="text-strong hover:text-accent hover:underline">{i.name}</Link>
                   </td>
                   <td className="pr-3">{assetClassLabel(i.asset_class)}</td>
                   <td className="pr-3">{i.symbol || DASH}</td>
@@ -100,7 +102,7 @@ function Instruments() {
         <ul aria-label="Instruments (phone)" className={LIST}>
           {instruments.data.map((i) => (
             <li key={i.id} className="py-3">
-              <Link to={`/instruments/${i.id}`} className="font-medium text-strong hover:text-accent hover:underline">{i.name}</Link>
+              <Link to={`/instruments/${i.id}`} state={{ from }} className="font-medium text-strong hover:text-accent hover:underline">{i.name}</Link>
               <div className="text-muted">
                 {[assetClassLabel(i.asset_class), i.symbol, i.isin, i.exchange, i.amfi_scheme_code && `AMFI ${i.amfi_scheme_code}`]
                   .filter(Boolean).join(" · ")}

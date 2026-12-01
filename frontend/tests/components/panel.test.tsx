@@ -86,6 +86,23 @@ describe("search", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
 
+  it("a panel row clicked from another page goes back to that page", async () => {
+    const { router } = renderRoute("/transactions");
+    const panel = await screen.findByRole("complementary");
+    await userEvent.click(await within(panel).findByRole("link", { name: /Infosys/ }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Back to Transactions" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/transactions"));
+  });
+
+  it("a panel row clicked on an instrument page is labelled with that instrument", async () => {
+    renderRoute("/instruments/HDFCBANK");
+    const panel = await screen.findByRole("complementary");
+    await userEvent.click(await within(panel).findByRole("link", { name: /Infosys/ }));
+
+    expect(await screen.findByRole("button", { name: "Back to HDFC Bank" })).toBeInTheDocument();
+  });
+
   it("focuses on ⌘K", async () => {
     renderRoute("/");
     const input = await screen.findByRole("combobox", { name: "Search" });

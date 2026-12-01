@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useMatch } from "react-router";
 import { useHoldings } from "../api/queries";
 import { DASH, formatPct, formatPrice, formatQty, signOf } from "../lib/money";
+import { useOrigin } from "../lib/useOrigin";
 import { matches, mergeByInstrument, type PanelRow, type PanelSort, readPanelSort, sortRows, writePanelSort } from "../lib/panel";
 import { Badge } from "./Badge";
 import { ResultsList, SearchInput, useSearch } from "./Search";
@@ -37,6 +38,7 @@ export function HoldingsPanel({ className = "", autoFocusSearch = false }:
   const [sort, setSort] = useState<PanelSort>(readPanelSort);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const from = useOrigin();
   const openId = useMatch("/instruments/:id")?.params.id;
 
   const rows = useMemo(() => mergeByInstrument(data ?? []), [data]);
@@ -75,7 +77,7 @@ export function HoldingsPanel({ className = "", autoFocusSearch = false }:
             const current = openId !== undefined && decodeURIComponent(openId) === r.instrument_id;
             return (
               <li key={r.instrument_id}>
-                <Link to={`/instruments/${encodeURIComponent(r.instrument_id)}`}
+                <Link to={`/instruments/${encodeURIComponent(r.instrument_id)}`} state={{ from }}
                   aria-current={current ? "page" : undefined}
                   className={`block border-b border-line hover:bg-surface-alt focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${current ? "bg-surface-alt shadow-[inset_2px_0_0_var(--color-accent)]" : ""}`}>
                   <RowBody r={r} />

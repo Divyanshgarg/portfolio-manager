@@ -6,7 +6,8 @@ const TITLES: Record<string, string> = {
 };
 
 /** The back target for a link followed from `pathname`, labelled with that page's title. */
-export function originFor(pathname: string, accounts?: { id: string; name: string }[]): Origin {
+export function originFor(pathname: string, accounts?: { id: string; name: string }[], label?: string): Origin {
+  if (label) return { to: pathname, label };
   const account = /^\/accounts\/([^/]+)$/.exec(pathname);
   if (account) {
     const id = decodeURIComponent(account[1]);

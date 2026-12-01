@@ -17,4 +17,6 @@ postgres/
 # Tauri shell build output and generated schemas
 /desktop/src-tauri/target/
 /desktop/src-tauri/gen/
+
+# Frontend build output
 frontend/tsconfig.tsbuildinfo

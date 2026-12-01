@@ -8,6 +8,15 @@ import { server } from "../msw/server";
 import { renderRoute } from "../render";
 
 describe("Accounts & instruments", () => {
+  it("an instrument opened from Setup goes back to Setup", async () => {
+    const { router } = renderRoute("/setup");
+    const instruments = await screen.findByRole("table", { name: "Instruments" });
+    await userEvent.click(within(instruments).getByRole("link", { name: "Infosys" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Back to Setup" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/setup"));
+  });
+
   it("lists both", async () => {
     renderRoute("/setup");
 

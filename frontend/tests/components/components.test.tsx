@@ -284,5 +284,6 @@ describe("originFor", () => {
     expect(originFor("/holdings").label).toBe("Holdings");
     expect(originFor("/accounts/Z", [{ id: "Z", name: "Zerodha" }])).toEqual({ to: "/accounts/Z", label: "Zerodha" });
     expect(originFor("/accounts/Z").label).toBe("Account");
+    expect(originFor("/instruments/A", undefined, "HDFC Bank")).toEqual({ to: "/instruments/A", label: "HDFC Bank" });
   });
 });
