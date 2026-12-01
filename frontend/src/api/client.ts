@@ -13,6 +13,8 @@ export type TransactionCreate = Omit<
   Schemas["TransactionCreate"],
   "quantity" | "price" | "fees" | "taxes" | "amount"
 > & { quantity: string; price: string; fees?: string; taxes?: string; amount?: string | null };
+export type Ticker = Schemas["TickerOut"];
+export type AccountSummary = Schemas["AccountSummaryOut"];
 export type Account = Schemas["AccountOut"];
 export type AccountCreate = Schemas["AccountCreate"];
 export type Instrument = Schemas["InstrumentOut"];
@@ -116,6 +118,9 @@ const id = encodeURIComponent;
 export const api = {
   summary: (asOf?: string) =>
     request<Summary>("GET", "/portfolio/summary", { query: { as_of: asOf } }),
+  ticker: () => request<Ticker[]>("GET", "/market/ticker"),
+  accountSummaries: (asOf?: string) =>
+    request<AccountSummary[]>("GET", "/portfolio/accounts", { query: { as_of: asOf } }),
   holdings: (asOf?: string) => request<Holding[]>("GET", "/holdings", { query: { as_of: asOf } }),
   valuations: (from: string, to?: string) =>
     request<ValuationPoint[]>("GET", "/valuations", { query: { from, to } }),

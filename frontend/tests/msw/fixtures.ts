@@ -1,6 +1,6 @@
 import type {
-  Account, FetchReport, Holding, Instrument, Lot, Price, RefreshStatus, Summary, Transaction,
-  ValuationPoint,
+  Account, AccountSummary, FetchReport, Holding, Instrument, Lot, Price, RefreshStatus, Summary, Transaction,
+  Ticker, ValuationPoint,
 } from "../../src/api/client";
 
 export const summary: Summary = {
@@ -102,3 +102,19 @@ export const fetchReport: FetchReport = {
 
 /** No refresh running and none finished since the server started: `make dev`'s steady state. */
 export const refreshIdle: RefreshStatus = { running: false, last_report: null };
+
+export const ticker: Ticker[] = [
+  { instrument_id: "NIFTY50", name: "NIFTY 50", close: "24120.5000", prev_close: "24000.5000",
+    price_date: "2026-10-06", change: "120.0000", change_pct: "0.50" },
+];
+
+export const accountSummaries: AccountSummary[] = [
+  { account_id: "ZERODHA", name: "Zerodha", institution: "Zerodha", account_type: "DEMAT",
+    is_active: true, holdings: 2, market_value: "483090.00", cost_basis: "350000.00",
+    unrealized_gain: "133090.00", unrealized_gain_pct: "38.03", day_change: null,
+    day_change_pct: null },
+  { account_id: "KUVERA", name: "Kuvera", institution: "Kuvera", account_type: "DEMAT",
+    is_active: true, holdings: 1, market_value: "134701.59", cost_basis: "110172.58",
+    unrealized_gain: "24529.01", unrealized_gain_pct: "22.26", day_change: null,
+    day_change_pct: null },
+];

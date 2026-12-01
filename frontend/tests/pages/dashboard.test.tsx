@@ -262,7 +262,7 @@ describe("Dashboard", () => {
     expect(screen.getByTestId("unrealized-gain").closest("section")).toHaveTextContent(/^Unrealized gain—$/);
     expect(screen.getByTestId("invested")).toHaveTextContent("₹4,60,172.58");
     expect(document.body).not.toHaveTextContent("₹0.00");
-    expect(document.body).not.toHaveTextContent("%");
+    expect(screen.getByRole("main")).not.toHaveTextContent("%");
     const allocation = screen.getByRole("heading", { name: "Allocation" }).closest("section");
     expect(allocation).toHaveTextContent("No prices yet");
     expect(screen.queryByText("No holdings yet")).not.toBeInTheDocument();
