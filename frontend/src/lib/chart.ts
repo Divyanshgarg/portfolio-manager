@@ -14,9 +14,6 @@ export interface PriceDatum { date: string; close: number; closeText: string }
 export interface TradeMarker { id: string; date: string; price: number; kind: "BUY" | "SELL"; quantity: string }
 export interface Slice { key: string; name: string; value: number }
 
-export const SLICE_COLORS: readonly string[] =
-  ["#0369a1", "#059669", "#d97706", "#7c3aed", "#db2777", "#475569", "#0d9488"];
-
 export const toValueSeries = (points: ValuationPoint[]): ValueDatum[] =>
   points.map((p) => ({
     date: p.valuation_date,

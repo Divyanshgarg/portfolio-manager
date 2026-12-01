@@ -1,10 +1,15 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, type HoldingsPreview as PreviewData } from "../../src/api/client";
+import { Badge } from "../../src/components/Badge";
+import { Button } from "../../src/components/Button";
+import { Change } from "../../src/components/Change";
 import { Dialog } from "../../src/components/Dialog";
 import { SelectField, TextField } from "../../src/components/Field";
+import { PageHeader } from "../../src/components/PageHeader";
 import { RangeButtons } from "../../src/components/RangeButtons";
 import { ErrorState } from "../../src/components/States";
 import { HoldingsPreview } from "../../src/pages/import/HoldingsPreview";
@@ -131,7 +136,7 @@ describe("fields", () => {
     for (const label of ["Qty", "Kind"]) {
       const control = screen.getByLabelText(label);
       expect(control).toHaveClass("w-24");
-      expect(control).toHaveClass("rounded-lg");
+      expect(control).toHaveClass("border-line");
       expect(control).not.toHaveAttribute("id", "hijack");
     }
   });
@@ -187,5 +192,75 @@ describe("HoldingsPreview", () => {
     show({ warnings: ["This report is from 2026-11-01."] });
     expect(screen.getByText("This report is from 2026-11-01.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Import" })).toBeEnabled();
+  });
+});
+
+describe("Change", () => {
+  it("shows a signed gain with the gain colour", () => {
+    render(<Change value="560" pct="0.81" />);
+    const el = screen.getByText("+₹560.00 (+0.81%)");
+    expect(el).toHaveClass("text-gain", "tabular-nums");
+  });
+
+  it("shows a loss with a minus and the loss colour", () => {
+    render(<Change value="-560" pct="-0.81" />);
+    expect(screen.getByText("-₹560.00 (-0.81%)")).toHaveClass("text-loss");
+  });
+
+  it("shows a dash for null", () => {
+    render(<Change value={null} />);
+    expect(screen.getByText("—")).not.toHaveClass("text-gain", "text-loss");
+  });
+
+  it("omits the percentage when absent and formats prices without a sign", () => {
+    render(<><Change value="12.5" /><Change value="737.25" kind="price" /></>);
+    expect(screen.getByText("+₹12.50")).toBeInTheDocument();
+    expect(screen.getByText("₹737.25")).toBeInTheDocument();
+  });
+});
+
+describe("Button and Badge", () => {
+  it("renders variants as real buttons", () => {
+    render(<><Button variant="primary">Save</Button><Button variant="ghost" disabled>Skip</Button></>);
+    expect(screen.getByRole("button", { name: "Save" })).toHaveClass("bg-accent");
+    expect(screen.getByRole("button", { name: "Skip" })).toBeDisabled();
+  });
+
+  it("renders a badge as a titled pill", () => {
+    render(<Badge tone="warning" title="Price is old">Stale</Badge>);
+    expect(screen.getByTitle("Price is old")).toHaveTextContent("Stale");
+  });
+});
+
+describe("PageHeader", () => {
+  const show = (initial: string) => render(
+    <MemoryRouter initialEntries={[initial]}>
+      <Routes>
+        <Route path="/parent" element={<p>Parent page</p>} />
+        <Route path="/child" element={<PageHeader title="Child" back={{ to: "/parent", label: "Holdings" }} />} />
+      </Routes>
+    </MemoryRouter>);
+
+  it("back button goes to parent with no history", async () => {
+    show("/child");
+    await userEvent.click(screen.getByRole("button", { name: "Back to Holdings" }));
+    expect(screen.getByText("Parent page")).toBeInTheDocument();
+  });
+
+  it("goes back in history when there is some", async () => {
+    window.history.replaceState({ idx: 1 }, "");
+    const back = vi.spyOn(window.history, "go").mockImplementation(() => {});
+    show("/child");
+    await userEvent.click(screen.getByRole("button", { name: "Back to Holdings" }));
+    expect(screen.queryByText("Parent page")).not.toBeInTheDocument();
+    window.history.replaceState(null, "");
+    back.mockRestore();
+  });
+
+  it("renders title, crumbs and actions without a back button", () => {
+    render(<MemoryRouter><PageHeader title="Holdings" crumbs={[{ label: "Home", to: "/" }, { label: "Holdings" }]} actions={<button>Add</button>} /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Holdings" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("button", { name: /Back/ })).toBeNull();
   });
 });

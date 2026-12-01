@@ -43,11 +43,11 @@ export function Dialog({ title, open, onClose, children }:
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-xl bg-white p-5 shadow-xl md:rounded-xl dark:bg-slate-900">
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-[4px] border border-line bg-surface p-5 text-fg shadow-xl md:rounded-[4px]">
         <div className="mb-4 flex items-center justify-between">
-          <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
+          <h2 id={titleId} className="text-lg font-normal text-strong">{title}</h2>
           <button type="button" aria-label="Close" onClick={onClose}
-            className="-m-2 flex min-h-11 min-w-11 items-center justify-center rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+            className="-m-2 flex min-h-11 min-w-11 items-center justify-center rounded-[3px] text-muted hover:bg-surface-alt">✕</button>
         </div>
         {children}
       </div>
