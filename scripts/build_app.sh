@@ -8,12 +8,16 @@
 #
 #   TAURI_CLI       command that runs the Tauri CLI (default: "cargo tauri")
 #   LEDGER_PG_CACHE where the Postgres zip is kept between builds (default: build/postgres-cache)
+#   LEDGER_INSTALL  1 copies the verified Ledger.app into /Applications, replacing any
+#                   older copy; 0 skips it (default: 1, or 0 when $CI is set)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PY=.venv/bin/python
 TAURI_CLI=${TAURI_CLI:-cargo tauri}
 PG_CACHE=${LEDGER_PG_CACHE:-build/postgres-cache}
+if [ -n "${CI:-}" ]; then INSTALL=${LEDGER_INSTALL:-0}; else INSTALL=${LEDGER_INSTALL:-1}; fi
+INSTALLED=/Applications/Ledger.app
 SIDECAR=dist/ledger-desktop
 BUNDLE=desktop/src-tauri/target/release/bundle
 APP=$BUNDLE/macos/Ledger.app
@@ -81,6 +85,26 @@ verify "$mnt/Ledger.app"
 hdiutil detach -quiet "$mnt"
 trap - EXIT
 rmdir "$mnt"
+
+if [ "$INSTALL" = 1 ]; then
+  step "install to $INSTALLED"
+  # Replacing the bundle under a running app would leave it reading half-old files.
+  if pgrep -f "^$INSTALLED/" >/dev/null; then
+    die "Ledger is running from $INSTALLED; quit it and run make app again (or LEDGER_INSTALL=0)"
+  fi
+  # Copy beside the old app, verify, then swap, so a failed copy never leaves a broken
+  # Ledger.app behind. ditto keeps the sidecar's symlinks and signatures as they are.
+  stage=$(mktemp -d "$(dirname "$INSTALLED")/.ledger-install.XXXXXX")
+  trap 'rm -rf "$stage"' EXIT
+  ditto "$APP" "$stage/Ledger.app"
+  verify "$stage/Ledger.app"
+  rm -rf "$INSTALLED"
+  mv "$stage/Ledger.app" "$INSTALLED"
+  rmdir "$stage"
+  trap - EXIT
+  mdimport "$INSTALLED" 2>/dev/null || true  # so Spotlight lists it right away
+  echo "installed: $INSTALLED"
+fi
 
 echo
 echo "dmg: $dmg ($(du -h "$dmg" | cut -f1))"
