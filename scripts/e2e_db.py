@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "backend" / "src"))
 TABLES = [
     "daily_valuations", "prices", "price_fetch_log",
     "lot_consumptions", "tax_lots", "transactions",
-    "corporate_actions", "instruments", "accounts",
+    "corporate_actions", "instruments", "accounts", "import_batches",
 ]
 
 
@@ -69,6 +69,8 @@ def reset() -> None:
         s.execute(text(f"TRUNCATE {', '.join(TABLES)} CASCADE"))
         s.add(Account(id="ZERODHA", name="Zerodha", institution="Zerodha",
                       account_type="DEMAT", currency="INR"))
+        s.add(Account(id="KITE", name="Kite (empty)", institution="Zerodha",
+                      account_type="DEMAT", currency="INR"))
         for id_, name, isin in (("INFY", "Infosys", "INE009A01021"),
                                 ("TCS", "Tata Consultancy Services", "INE467B01029")):
             s.add(Instrument(id=id_, name=name, isin=isin, symbol=id_, exchange="NSE",
@@ -93,6 +95,7 @@ def main(argv: list[str]) -> None:
         port = argv[1] if len(argv) > 1 else "8001"
         uvicorn = str(ROOT / ".venv" / "bin" / "uvicorn")
         os.chdir(ROOT)
+        os.environ["IMPORT_BACKFILL"] = "false"   # no network: new instruments get no price history
         os.execv(uvicorn, [uvicorn, "ledger.api.app:app", "--host", "127.0.0.1", "--port", port])
 
 

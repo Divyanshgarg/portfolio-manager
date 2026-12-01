@@ -23,6 +23,11 @@ export type AccountType = Schemas["AccountType"];
 export type AssetClass = Schemas["AssetClass"];
 export type TxnType = Schemas["TxnType"];
 export type ValuationMethod = Schemas["ValuationMethod"];
+export type HoldingsUpload = Schemas["HoldingsUpload"];
+export type HoldingsPreview = Schemas["HoldingsPreviewOut"];
+export type PlannedHolding = Schemas["PlannedHoldingOut"];
+export type NewInstrument = Schemas["NewInstrumentOut"];
+export type ImportBatch = Schemas["ImportBatchOut"];
 
 export class ApiError extends Error {
   readonly status: number;
@@ -132,4 +137,10 @@ export const api = {
     request<Instrument>("POST", "/instruments", { body }),
   fetchPrices: () => request<FetchReport>("POST", "/prices/fetch"),
   refreshStatus: () => request<RefreshStatus>("GET", "/prices/refresh-status"),
+  previewHoldings: (body: HoldingsUpload) =>
+    request<HoldingsPreview>("POST", "/imports/zerodha-holdings/preview", { body }),
+  commitHoldings: (body: HoldingsUpload) =>
+    request<ImportBatch>("POST", "/imports/zerodha-holdings/commit", { body }),
+  imports: () => request<ImportBatch[]>("GET", "/imports"),
+  undoImport: (batchId: string) => request<ImportBatch>("POST", `/imports/${id(batchId)}/undo`),
 };

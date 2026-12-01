@@ -65,6 +65,32 @@ class TransactionRepository:
         ).limit(1)
         return self.session.scalar(stmt) is not None
 
+    def _live(self):
+        """Not a reversal itself, and not reversed by any row."""
+        reversed_ids = select(Transaction.reverses_txn_id).where(
+            Transaction.reverses_txn_id.is_not(None)
+        )
+        return select(Transaction).where(
+            Transaction.reverses_txn_id.is_(None),
+            Transaction.id.not_in(reversed_ids),
+        )
+
+    def live_in_account(self, account_id: str) -> list[Transaction]:
+        stmt = self._live().where(Transaction.account_id == account_id)
+        return list(self.session.scalars(stmt.order_by(Transaction.trade_date, Transaction.id)))
+
+    def live_in_batch(self, batch_id: str) -> list[Transaction]:
+        stmt = self._live().where(Transaction.import_batch_id == batch_id)
+        return list(self.session.scalars(stmt.order_by(Transaction.trade_date, Transaction.id)))
+
+    def free_external_ref(self, base: str) -> str:
+        """`base` if unused, else the first of base~2, base~3, ... that is."""
+        candidate, n = base, 1
+        while self.exists_external_ref(candidate):
+            n += 1
+            candidate = f"{base}~{n}"
+        return candidate
+
     def find_reversal_of(self, txn_id: str) -> str | None:
         """Return the id of the entry reversing `txn_id`, or None."""
         stmt = select(Transaction.id).where(

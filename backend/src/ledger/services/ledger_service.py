@@ -54,6 +54,7 @@ class LedgerService:
         ratio_to: int | None = None,
         settlement_date: date | None = None,
         amount: Decimal | None = None,
+        import_batch_id: str | None = None,
     ) -> Transaction:
         """Book a transaction.
 
@@ -100,6 +101,7 @@ class LedgerService:
             notes=notes,
             source=source.value,
             external_ref=external_ref,
+            import_batch_id=import_batch_id,
             ratio_from=ratio_from,
             ratio_to=ratio_to,
         )

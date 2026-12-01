@@ -128,3 +128,43 @@ def test_list_transacted_account_ids_is_distinct_sorted_and_date_bounded(seeded)
     got = repo.list_transacted_account_ids("HDFCBANK", date(2026, 1, 1))
     assert got == ["ACC1", "ACC2"]
     assert repo.list_transacted_account_ids("HDFCBANK", date(2020, 1, 1)) == []
+
+
+def _live_fixture(seeded):
+    from ledger.domain.enums import TxnType
+    from ledger.services.ledger_service import LedgerService
+
+    svc = LedgerService(seeded)
+    kept = svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+                    trade_date=date(2021, 3, 12), quantity=Decimal("10"),
+                    price=Decimal("100"), import_batch_id="B1")
+    undone = svc.book(account_id="ACC1", instrument_id="HDFCBANK", txn_type=TxnType.BUY,
+                      trade_date=date(2021, 3, 13), quantity=Decimal("5"),
+                      price=Decimal("100"), import_batch_id="B2")
+    svc.reverse(undone.id, "test")
+    seeded.commit()
+    return kept
+
+
+def test_live_in_account_excludes_reversed_and_their_mirrors(seeded):
+    kept = _live_fixture(seeded)
+    live = TransactionRepository(seeded).live_in_account("ACC1")
+    assert [t.id for t in live] == [kept.id]
+
+
+def test_live_in_batch_applies_the_same_filter(seeded):
+    kept = _live_fixture(seeded)
+    repo = TransactionRepository(seeded)
+    assert [t.id for t in repo.live_in_batch("B1")] == [kept.id]
+    assert repo.live_in_batch("B2") == []
+
+
+def test_free_external_ref_appends_a_counter_until_unused(seeded):
+    repo = TransactionRepository(seeded)
+    assert repo.free_external_ref("x") == "x"
+    repo.add(txn("T1", date(2021, 3, 12), "1", "1", external_ref="x"))
+    seeded.commit()
+    assert repo.free_external_ref("x") == "x~2"
+    repo.add(txn("T2", date(2021, 3, 12), "1", "1", external_ref="x~2"))
+    seeded.commit()
+    assert repo.free_external_ref("x") == "x~3"

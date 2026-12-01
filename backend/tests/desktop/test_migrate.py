@@ -11,7 +11,7 @@ from ledger.desktop.migrate import (
 )
 from ledger.desktop.paths import resource_dir
 
-ONE_BEFORE_HEAD = "d3b2e4f5a6c7"
+ONE_BEFORE_HEAD = "e4c3f5a6b7d8"
 
 
 def alembic_upgrade(url: str, rev: str) -> None:

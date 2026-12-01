@@ -308,6 +308,24 @@ row stays in the list, linked to its reversal.
 fields each price source needs (the ISIN, the AMFI scheme code, the index
 name).
 
+### Import your Zerodha holdings
+
+1. In Zerodha Console, go to Portfolio → Holdings and download the `.xlsx`.
+2. In the app, open Transactions → Import. Pick an empty demat account and the
+   file. A Zerodha client can be imported into only one account at a time.
+3. Review the preview. Instruments the ledger has not seen yet are created; you
+   can change their asset class before importing. Warnings are things worth a
+   look but do not stop the import; blockers do, and each one says what to fix.
+4. Click Import.
+
+Holdings start on the statement date, so their holding period starts there
+too. The long-term quantity in the report is kept for later. Prices for the
+newly created instruments are fetched in the background, from the statement
+date.
+
+You can undo an import straight after running it. Once you have entered later
+transactions in that account, undo is refused.
+
 ### Installing the Mac app
 
 1. Download `Ledger_<version>_aarch64.dmg` from the GitHub release. It is for Apple

@@ -13,6 +13,7 @@ dependencies = [
     "typer>=0.15",
     "httpx>=0.28",
     "tzdata>=2024.1",
+    "openpyxl>=3.1",
 ]
 
 [project.scripts]

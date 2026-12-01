@@ -7,7 +7,7 @@ never say `ok` for a day whose prices were lost.
 """
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -103,10 +103,12 @@ class PriceService:
                           skip_settled=False)
         return self._end(report)
 
-    def backfill(self, start: date, end: date, force: bool = False) -> FetchReport:
+    def backfill(self, start: date, end: date, force: bool = False,
+                 instrument_ids: Collection[str] | None = None) -> FetchReport:
+        """Fetch history for every instrument, or only those in `instrument_ids`."""
         if start > end:
             raise ValueError(f"backfill start {start} is after its end {end}")
-        routes, report = self._begin()
+        routes, report = self._begin(instrument_ids)
         days = _days(start, end)
         self._daily_files(self.nse, {i.isin: i.id for i in routes.nse}, days, report,
                           skip_settled=not force)
@@ -117,7 +119,7 @@ class PriceService:
 
     # -- one run -------------------------------------------------------------
 
-    def _begin(self) -> tuple[_Routes, FetchReport]:
+    def _begin(self, instrument_ids: Collection[str] | None = None) -> tuple[_Routes, FetchReport]:
         self._requests = 0
         self._written: set[str] = set()
         # Instruments whose source answered this run. Only those can be
@@ -125,6 +127,8 @@ class PriceService:
         self._answered: set[str] = set()
         routes = _Routes()
         for instrument in InstrumentRepository(self.session).list_all():
+            if instrument_ids is not None and instrument.id not in instrument_ids:
+                continue
             target = {"nse": routes.nse, "amfi": routes.amfi, "nse-index": routes.index}.get(
                 self.route(instrument), routes.unroutable
             )

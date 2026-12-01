@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from ledger.models import Instrument
-from ledger.pricing.amfi import AmfiNavAdapter, parse_navall
+from ledger.pricing.amfi import AmfiNavAdapter, SchemeInfo, parse_navall, parse_navall_isins
 from ledger.pricing.base import PriceSourceError
 from ledger.pricing.http import make_client
 from ledger.pricing.mfapi import MfapiHistoryAdapter, parse_mfapi
@@ -131,6 +131,44 @@ def test_amfi_fetch_latest_survives_a_response_with_invalid_utf8_bytes():
     quotes = adapter.fetch_latest()
 
     assert set(quotes) == {"118955", "101762", "150939", "138336"}
+
+
+# NAVAll rows with both ISINs filled are the payout/reinvestment dividend
+# schemes; the sample above has none, so this row is shaped like them.
+DIVIDEND_SCHEME = "100001;INF000A01011;INF000A01029;Example Dividend Fund;Regular Plan;Dividend Option;12.5;22-Sep-2026"
+
+
+def test_isin_index_maps_the_growth_isin_to_scheme_code_and_name():
+    index = parse_navall_isins(NAVALL)
+
+    assert index["INF179K01UT0"] == SchemeInfo("118955", "HDFC Flexi Cap Fund")
+
+
+def test_isin_index_maps_both_isins_of_one_row_to_the_same_scheme():
+    index = parse_navall_isins(NAVALL + DIVIDEND_SCHEME + "\r\n")
+
+    expected = SchemeInfo("100001", "Example Dividend Fund")
+    assert index["INF000A01011"] == expected
+    assert index["INF000A01029"] == expected
+
+
+def test_isin_index_skips_dash_and_blank_isins_and_non_data_lines():
+    blank = "100002;;  ;Blank ISIN Fund;;;1.0;22-Sep-2026"
+    index = parse_navall_isins(NAVALL + blank + "\r\n")
+
+    assert set(index) == {"INF179K01UT0", "INF179K01608", "INF209KB11P2", "INF223J01WZ1"}
+
+
+def test_amfi_fetch_isin_index_downloads_and_indexes():
+    adapter = AmfiNavAdapter(client_for(lambda request: httpx.Response(200, content=NAVALL.encode())))
+
+    assert adapter.fetch_isin_index()["INF179K01608"].code == "101762"
+
+
+def test_amfi_fetch_isin_index_http_error_raises():
+    adapter = AmfiNavAdapter(client_for(lambda request: httpx.Response(500)))
+    with pytest.raises(PriceSourceError, match="500"):
+        adapter.fetch_isin_index()
 
 
 @pytest.mark.parametrize("scheme_code, supported", [("118955", True), (None, False)])

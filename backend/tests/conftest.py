@@ -32,7 +32,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 TABLES = [
     "daily_valuations", "prices", "price_fetch_log",
     "lot_consumptions", "tax_lots", "transactions",
-    "corporate_actions", "instruments", "accounts",
+    "corporate_actions", "instruments", "import_batches", "accounts",
 ]
 
 

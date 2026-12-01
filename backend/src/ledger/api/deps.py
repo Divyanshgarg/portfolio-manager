@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 
 from ledger.clock import today_in_india
 from ledger.db import SessionLocal
+from ledger.importing.holdings_plan import SchemeLookup
+from ledger.pricing.amfi import AmfiNavAdapter
 from ledger.pricing.http import make_client
 from ledger.services.pricing import PriceService, build_price_service
 
@@ -35,6 +37,16 @@ def get_price_service(
     """The price service wired to the real sources, for one request."""
     with make_client() as client:
         yield build_price_service(session, client, today)
+
+
+def get_scheme_lookup() -> SchemeLookup:
+    """Fetches AMFI's ISIN index on demand, so a request with no new funds never goes online."""
+
+    def lookup():
+        with make_client() as client:
+            return AmfiNavAdapter(client).fetch_isin_index()
+
+    return lookup
 
 
 def date_window(start: date | None, end: date | None) -> tuple[date, date]:

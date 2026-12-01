@@ -377,3 +377,50 @@ def test_the_report_carries_the_earliest_price_date_stored(market):
 
 def test_a_run_that_stores_nothing_has_no_earliest_date(market):
     assert service(market).fetch_latest().earliest_price_date is None
+
+
+def test_backfill_with_instrument_ids_stores_only_those(market):
+    day = ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")),
+                 nse_quote("INE467B01029", FRIDAY, Decimal("3200.0000")))
+    report = service(market, nse=FakeNse({FRIDAY: day})).backfill(
+        FRIDAY, FRIDAY, instrument_ids={"INFY"})
+
+    prices = PriceRepository(market)
+    assert prices.latest_on_or_before("INFY", TODAY).close == Decimal("1051.4000")
+    assert prices.latest_on_or_before("TCS", TODAY) is None
+    assert report.prices_written == 1
+    assert report.unroutable == []
+
+
+def test_backfill_without_instrument_ids_covers_everything(market):
+    day = ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")),
+                 nse_quote("INE467B01029", FRIDAY, Decimal("3200.0000")))
+    report = service(market, nse=FakeNse({FRIDAY: day})).backfill(FRIDAY, FRIDAY)
+
+    assert report.prices_written == 2
+
+
+def test_forced_backfill_prices_a_new_instrument_on_an_already_settled_day(market):
+    """The post-import backfill passes force=True: a day the log marks OK must still be read."""
+    new_isin = "INE002A01018"
+    nse = FakeNse({FRIDAY: ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")),
+                                  nse_quote(new_isin, FRIDAY, Decimal("2500.0000")))})
+    service(market, nse=nse).backfill(FRIDAY, FRIDAY, instrument_ids={"INFY"})
+    assert FetchLogRepository(market).outcome_for("nse", FRIDAY) is FetchOutcome.OK
+    market.add(instrument("RELIANCE", isin=new_isin, symbol="RELIANCE", exchange="NSE"))
+    market.commit()
+
+    service(market, nse=nse).backfill(FRIDAY, FRIDAY, force=True, instrument_ids={"RELIANCE"})
+
+    stored = PriceRepository(market).latest_on_or_before("RELIANCE", FRIDAY)
+    assert stored.close == Decimal("2500.0000")
+
+
+def test_unforced_backfill_skips_the_settled_day(market):
+    nse = FakeNse({FRIDAY: ok_day(nse_quote(INFY_ISIN, FRIDAY, Decimal("1051.4000")))})
+    FetchLogRepository(market).record("nse", FRIDAY, FetchOutcome.OK)
+    market.commit()
+
+    service(market, nse=nse).backfill(FRIDAY, FRIDAY, instrument_ids={"INFY"})
+
+    assert nse.asked == []
