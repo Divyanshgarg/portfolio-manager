@@ -21,7 +21,7 @@ test("a buy shows in holdings and net worth, and reversing it removes it", async
   await expect(dialog).toBeHidden();
 
   await primary.getByRole("link", { name: "Holdings" }).click();
-  await expect(page.getByRole("link", { name: "Tata Consultancy Services" })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "Tata Consultancy Services" })).toBeVisible();
 
   await primary.getByRole("link", { name: "Dashboard" }).click();
   await expect(page.getByTestId("net-worth")).toHaveText("₹25,455.00");   // + 5 x 3050.00
@@ -36,8 +36,8 @@ test("a buy shows in holdings and net worth, and reversing it removes it", async
   await expect(reverse).toBeHidden();
 
   await primary.getByRole("link", { name: "Holdings" }).click();
-  await expect(page.getByRole("link", { name: "Infosys" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Tata Consultancy Services" })).toHaveCount(0);
+  await expect(page.locator("main").getByRole("link", { name: "Infosys" })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "Tata Consultancy Services" })).toHaveCount(0);
 
   await primary.getByRole("link", { name: "Dashboard" }).click();
   await expect(page.getByTestId("net-worth")).toHaveText("₹10,205.00");

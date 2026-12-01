@@ -65,3 +65,6 @@ export function readPanelSort(): PanelSort {
 export function writePanelSort(mode: PanelSort): void {
   try { localStorage.setItem(SORT_KEY, mode); } catch { /* storage unavailable */ }
 }
+
+export const matches = (q: string, ...fields: (string | null | undefined)[]) =>
+  fields.some((f) => f?.toLowerCase().includes(q));

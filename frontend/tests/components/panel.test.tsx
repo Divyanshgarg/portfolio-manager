@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -41,7 +41,40 @@ describe("the holdings panel", () => {
   });
 });
 
+describe("the slide-over", () => {
+  it("opens from the top bar, closes on Escape, and opens focused on ⌘K", async () => {
+    setWidth(1000);
+    renderRoute("/");
+    await userEvent.click(screen.getByRole("button", { name: "Holdings" }));
+    const dialog = await screen.findByRole("dialog", { name: "Holdings" });
+    expect(await within(dialog).findByRole("complementary", { name: "Holdings panel" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const again = await screen.findByRole("dialog", { name: "Holdings" });
+    expect(within(again).getByRole("combobox", { name: "Search" })).toHaveFocus();
+  });
+
+  it("does not open on ⌘K below md", async () => {
+    setWidth(600);
+    renderRoute("/");
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
 describe("search", () => {
+  it("opens a held match on Enter, listing held rows first", async () => {
+    const { router } = renderRoute("/");
+    const input = await screen.findByRole("combobox", { name: "Search" });
+    await userEvent.type(input, "infosys");
+    const group = await screen.findByRole("group", { name: "Holdings" });
+    expect(within(group).getAllByRole("option")).toHaveLength(1);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/instruments/INFY"));
+  });
+
   it("focuses on ⌘K", async () => {
     renderRoute("/");
     const input = await screen.findByRole("combobox", { name: "Search" });
@@ -61,7 +94,8 @@ describe("search", () => {
     await userEvent.type(input, "t");
     const list = await screen.findByRole("listbox");
     await waitFor(() => expect(within(list).getByRole("option", { name: /Tata Consultancy/ })).toBeInTheDocument());
-    expect(within(list).getByText("Indices")).toBeInTheDocument();
+    expect(within(list).getByRole("group", { name: "Indices" })).toBeInTheDocument();
+    expect(within(list).getByRole("group", { name: "Instruments" })).toBeInTheDocument();
     expect(within(list).getByRole("option", { name: /NIFTY 50/ })).toBeInTheDocument();
     // held instruments are filtered in the panel, not listed again
     expect(within(list).queryByRole("option", { name: /Infosys/ })).not.toBeInTheDocument();
@@ -92,6 +126,5 @@ describe("search", () => {
     await userEvent.keyboard("{Escape}");
     expect(input).toHaveValue("");
     expect(input).not.toHaveFocus();
-    act(() => {});
   });
 });

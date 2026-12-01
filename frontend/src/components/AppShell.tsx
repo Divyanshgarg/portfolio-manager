@@ -20,14 +20,15 @@ export function AppShell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "k") return;
-      if (document.querySelector("dialog[open]")) return;
+      if (!tablet || document.querySelector("dialog[open]")) return;
       e.preventDefault();
-      if (docked) document.getElementById(SEARCH_INPUT_ID)?.focus();
-      else if (tablet) setSlideOver(true);
+      // Docked, or the slide-over is already open: search is on screen. Otherwise open the slide-over.
+      if (docked || slideOver) document.getElementById(SEARCH_INPUT_ID)?.focus();
+      else setSlideOver(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [docked, tablet]);
+  }, [docked, tablet, slideOver]);
 
   return (
     <div className="min-h-screen bg-canvas text-fg">
@@ -42,8 +43,8 @@ export function AppShell() {
       </div>
       <MobileNav />
       {!docked && (
-        <Dialog title="Holdings" open={slideOver} onClose={() => setSlideOver(false)}>
-          <HoldingsPanel autoFocusSearch className="-mx-5 -mb-5 max-h-[70vh]" />
+        <Dialog title="Holdings" variant="drawer" open={slideOver} onClose={() => setSlideOver(false)}>
+          <HoldingsPanel autoFocusSearch className="h-full" />
         </Dialog>
       )}
     </div>

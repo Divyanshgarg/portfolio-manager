@@ -7,7 +7,7 @@ test("importing a holdings report books its holdings, and undoing removes them",
 
   await page.goto("/");
   await primary.getByRole("link", { name: "Transactions" }).click();
-  await page.getByRole("link", { name: "Import", exact: true }).click();
+  await page.locator("main").getByRole("link", { name: "Import", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Import holdings" })).toBeVisible();
 
   await page.getByLabel("Account").selectOption({ label: "Kite (empty)" });
@@ -19,7 +19,7 @@ test("importing a holdings report books its holdings, and undoing removes them",
   await expect(page.getByText("Imported 2 holdings")).toBeVisible();
 
   await primary.getByRole("link", { name: "Holdings" }).click();
-  await expect(page.getByRole("link", { name: "ZENITHCO" })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "ZENITHCO" })).toBeVisible();
 
   await page.goto("/import");
   const past = page.getByRole("table", { name: "Past imports" });
@@ -30,6 +30,6 @@ test("importing a holdings report books its holdings, and undoing removes them",
   await expect(past.getByText("Undone")).toBeVisible();
 
   await primary.getByRole("link", { name: "Holdings" }).click();
-  await expect(page.getByRole("link", { name: "Infosys" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "ZENITHCO" })).toHaveCount(0);
+  await expect(page.locator("main").getByRole("link", { name: "Infosys" })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "ZENITHCO" })).toHaveCount(0);
 });
