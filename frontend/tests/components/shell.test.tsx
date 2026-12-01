@@ -6,6 +6,8 @@ import { API } from "../msw/handlers";
 import { server } from "../msw/server";
 import { renderRoute } from "../render";
 
+const phoneNav = () => within(screen.getByRole("navigation", { name: "Primary (mobile)" }));
+
 describe("the app shell", () => {
   it("has a desktop and a phone navigation with their links", () => {
     renderRoute("/");
@@ -37,14 +39,14 @@ describe("the app shell", () => {
     await userEvent.click(more);
 
     expect(more).toHaveAttribute("aria-expanded", "true");
-    const menu = within(screen.getByRole("menu"));
-    expect(menu.getByRole("menuitem", { name: "Import" })).toHaveAttribute("href", "/import");
-    expect(menu.getByRole("menuitem", { name: "Setup" })).toHaveAttribute("href", "/setup");
+    const menu = within(document.getElementById(more.getAttribute("aria-controls")!)!);
+    expect(menu.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/import");
+    expect(menu.getByRole("link", { name: "Setup" })).toHaveAttribute("href", "/setup");
     expect(menu.getByRole("button", { name: /^Theme:/ })).toBeInTheDocument();
 
     await userEvent.keyboard("{Escape}");
 
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(phoneNav().queryByRole("link", { name: "Import" })).not.toBeInTheDocument();
     expect(more).toHaveAttribute("aria-expanded", "false");
     expect(more).toHaveFocus();
   });
@@ -54,10 +56,31 @@ describe("the app shell", () => {
     const phone = within(screen.getByRole("navigation", { name: "Primary (mobile)" }));
 
     await userEvent.click(phone.getByRole("button", { name: "More" }));
-    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Setup" }));
+    await userEvent.click(phoneNav().getByRole("link", { name: "Setup" }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Accounts & instruments" })).toBeInTheDocument();
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(phoneNav().queryByRole("link", { name: "Import" })).not.toBeInTheDocument();
+  });
+
+  it("closes the More popover when a link to the current page is tapped", async () => {
+    renderRoute("/setup");
+    const phone = within(screen.getByRole("navigation", { name: "Primary (mobile)" }));
+
+    await userEvent.click(phone.getByRole("button", { name: "More" }));
+    await userEvent.click(phoneNav().getByRole("link", { name: "Setup" }));
+
+    expect(phoneNav().queryByRole("link", { name: "Import" })).not.toBeInTheDocument();
+  });
+
+  it("closes the More popover when focus leaves it", async () => {
+    renderRoute("/");
+    const phone = within(screen.getByRole("navigation", { name: "Primary (mobile)" }));
+    await userEvent.click(phone.getByRole("button", { name: "More" }));
+    phoneNav().getByRole("link", { name: "Import" }).focus();
+
+    await userEvent.tab({ shift: true }); await userEvent.tab({ shift: true });
+
+    expect(phoneNav().queryByRole("link", { name: "Import" })).not.toBeInTheDocument();
   });
 
   it("shows the NIFTY 50 ticker with its change", async () => {

@@ -24,7 +24,7 @@ export function TopBar() {
         Ledger
       </Link>
       <Ticker />
-      <nav aria-label="Primary" className="ml-auto hidden items-center md:flex">
+      <nav aria-label="Primary" className="ml-auto hidden shrink-0 items-center whitespace-nowrap md:flex">
         {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.end} className={tabClass}>{t.label}</NavLink>)}
       </nav>
       <div className="ml-auto hidden md:ml-2 md:block"><ThemeToggle /></div>

@@ -36,8 +36,16 @@ export const keys = {
 export const REFRESH_POLL_MS = 2000;
 
 /** Everything derived from the ledger or the price store. */
-const LEDGER_DERIVED = ["summary", "holdings", "valuations", "lots", "transactions", "prices",
-  "ticker", "account-summaries"];
+const LEDGER_DERIVED = [
+  "summary",
+  "holdings",
+  "valuations",
+  "lots",
+  "transactions",
+  "prices",
+  "ticker",
+  "account-summaries",
+];
 
 export function invalidateLedger(qc: QueryClient): Promise<void[]> {
   return Promise.all(LEDGER_DERIVED.map((key) => qc.invalidateQueries({ queryKey: [key] })));

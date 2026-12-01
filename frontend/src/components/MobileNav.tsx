@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -19,6 +19,7 @@ const tab = "py-3.5 text-center text-xs font-medium focus-visible:outline-2 focu
 export function MobileNav() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
+  const panelId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
 
@@ -54,23 +55,24 @@ export function MobileNav() {
         </NavLink>
       ))}
       <div ref={wrap} className="relative grid">
-        <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open}
+        <button ref={button} type="button" aria-expanded={open} aria-controls={open ? panelId : undefined}
           onClick={() => setOpen((o) => !o)}
           className={`${tab} ${moreActive || open ? "text-accent" : "text-muted"}`}>
           More
         </button>
         {open && (
-          <div role="menu" aria-label="More"
+          <div id={panelId}
+            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}
             className="absolute bottom-full right-0 mb-1 flex w-40 flex-col rounded-[3px] border border-line bg-surface py-1 shadow-lg">
             {MORE.map((m) => (
-              <Link key={m.to} to={m.to} role="menuitem"
+              <Link key={m.to} to={m.to} onClick={() => setOpen(false)}
                 className="px-4 py-3 text-sm text-fg hover:bg-surface-alt focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
                 {m.label}
               </Link>
             ))}
             <div className="flex items-center justify-between border-t border-line px-4 py-2 text-sm text-fg">
               <span>Theme</span>
-              <ThemeToggle />
+              <span className="[&>button]:flex [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:items-center [&>button]:justify-center"><ThemeToggle /></span>
             </div>
           </div>
         )}
