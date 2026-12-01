@@ -446,10 +446,12 @@
             "type": "object"
           },
           "content_base64": {
+            "maxLength": 7000000,
             "title": "Content Base64",
             "type": "string"
           },
           "file_name": {
+            "maxLength": 255,
             "title": "File Name",
             "type": "string"
           }

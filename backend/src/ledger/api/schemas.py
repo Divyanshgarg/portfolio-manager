@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, field_serializer
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_serializer
 
 from ledger.domain.enums import AccountType, AssetClass, TxnType, ValuationMethod
 
@@ -262,8 +262,8 @@ class LotOut(BaseModel):
 
 class HoldingsUpload(BaseModel):
     account_id: str
-    file_name: str
-    content_base64: str
+    file_name: str = Field(max_length=255)
+    content_base64: str = Field(max_length=7_000_000)  # ~5 MB of file
     # ISIN -> class for new instruments the user chose a class for.
     asset_classes: dict[str, AssetClass] = {}
 

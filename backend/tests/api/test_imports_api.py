@@ -155,3 +155,13 @@ def test_an_unreachable_scheme_index_is_502(client):
     r = client.post("/imports/zerodha-holdings/preview", json=upload_body())
     assert r.status_code == 502
     assert "AMFI" in r.json()["detail"]
+
+
+def test_an_overlong_file_name_is_422(client):
+    body = upload_body() | {"file_name": "x" * 256}
+    assert client.post("/imports/zerodha-holdings/preview", json=body).status_code == 422
+
+
+def test_an_oversized_upload_is_422(client):
+    body = upload_body() | {"content_base64": "A" * 7_000_001}
+    assert client.post("/imports/zerodha-holdings/preview", json=body).status_code == 422
