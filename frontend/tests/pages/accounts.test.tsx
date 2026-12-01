@@ -1,0 +1,64 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import * as f from "../msw/fixtures";
+import { API } from "../msw/handlers";
+import { server } from "../msw/server";
+import { renderRoute } from "../render";
+
+const [zerodha, kuvera] = f.accountSummaries;
+const dormant = { ...kuvera, account_id: "OLD", name: "Old Broker", institution: "Old", is_active: false,
+  holdings: 0, market_value: "0.00", cost_basis: "0.00", unrealized_gain: "0.00", unrealized_gain_pct: null };
+
+describe("Accounts", () => {
+  it("accounts lists every account with inactive last", async () => {
+    server.use(http.get(`${API}/portfolio/accounts`, () => HttpResponse.json([zerodha, kuvera, dormant])));
+    renderRoute("/accounts");
+
+    const table = await screen.findByRole("table", { name: "Accounts" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(
+      ["Account", "Institution", "Type", "Holdings", "Current value", "Invested", "P&L", "Day %"]);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("link")[0].getAttribute("href")))
+      .toEqual(["/accounts/ZERODHA", "/accounts/KUVERA", "/accounts/OLD"]);
+    expect(rows[0]).toHaveTextContent("₹4,83,090.00");
+    expect(rows[2]).toHaveTextContent("Inactive");
+    expect(rows[2]).not.toHaveTextContent("₹");
+  });
+
+  it("account page shows only its holdings and transactions", async () => {
+    const seen: string[] = [];
+    server.use(http.get(`${API}/transactions`, ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return HttpResponse.json(f.transactions);
+    }));
+    renderRoute("/accounts/KUVERA");
+
+    expect(await screen.findByRole("heading", { name: "Kuvera", level: 1 })).toBeInTheDocument();
+    const holdings = await screen.findByRole("table", { name: "Kuvera holdings" });
+    expect(within(holdings).getByRole("link", { name: /HDFC Flexi Cap/ })).toBeInTheDocument();
+    expect(within(holdings).queryByRole("link", { name: "Infosys" })).not.toBeInTheDocument();
+    await screen.findByRole("table", { name: "Ledger" });
+    expect(seen).toContain("?account_id=KUVERA");
+    expect(within(screen.getByRole("main")).getAllByText("₹1,34,701.59").length).toBeGreaterThan(0);
+  });
+
+  it("back from account goes to Accounts", async () => {
+    const { router } = renderRoute("/accounts");
+    await userEvent.click(await within(await screen.findByRole("table", { name: "Accounts" })).findByRole("link", { name: "Kuvera" }));
+    await screen.findByRole("heading", { name: "Kuvera", level: 1 });
+
+    await userEvent.click(screen.getByRole("button", { name: "Back to Accounts" }));
+
+    expect(await screen.findByRole("table", { name: "Accounts" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/accounts");
+  });
+
+  it("links an unknown account back to Accounts", async () => {
+    renderRoute("/accounts/NOPE");
+
+    expect(await screen.findByRole("heading", { name: "Account not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Accounts" })).toHaveAttribute("href", "/accounts");
+  });
+});

@@ -8,6 +8,13 @@ test("a buy shows in holdings and net worth, and reversing it removes it", async
   await page.goto("/");
   await expect(page.getByTestId("net-worth")).toHaveText("₹10,205.00");
 
+  await primary.getByRole("link", { name: "Accounts" }).click();
+  const accounts = page.getByRole("table", { name: "Accounts" });
+  await accounts.getByRole("link").first().click();
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Accounts" }).click();
+  await expect(accounts).toBeVisible();
+
   await primary.getByRole("link", { name: "Transactions" }).click();
   await page.getByRole("button", { name: "New transaction" }).click();
   const dialog = page.getByRole("dialog", { name: "New transaction" });
