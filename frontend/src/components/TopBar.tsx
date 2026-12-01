@@ -17,12 +17,16 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
     : "border-transparent text-muted hover:text-strong"}`;
 
 /** Fixed 48px bar: wordmark, ticker, tabs and theme toggle. Tabs move to the bottom bar below md. */
-export function TopBar() {
+export function TopBar({ onOpenHoldings }: { onOpenHoldings?: () => void }) {
   return (
     <header className="fixed inset-x-0 top-0 z-40 flex h-12 items-center gap-4 border-b border-line bg-surface px-4">
       <Link to="/" className="rounded-sm text-lg font-semibold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         Ledger
       </Link>
+      <button type="button" onClick={onOpenHoldings}
+        className="hidden h-8 items-center rounded-[3px] border border-line px-3 text-sm text-fg hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:flex min-[1100px]:hidden">
+        Holdings
+      </button>
       <Ticker />
       <nav aria-label="Primary" className="ml-auto hidden shrink-0 items-center whitespace-nowrap md:flex">
         {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.end} className={tabClass}>{t.label}</NavLink>)}

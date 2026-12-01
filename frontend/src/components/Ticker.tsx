@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useTicker } from "../api/queries";
 import { DASH, formatPct, formatPrice, signOf } from "../lib/money";
 
-/** The tracked indices' latest close and day change, in the top bar. Hidden below md. */
+/** The tracked indices' latest close and day change, in the top bar. Hidden below lg. */
 export function Ticker() {
   const { data } = useTicker();
   if (!data || data.length === 0) return null;
