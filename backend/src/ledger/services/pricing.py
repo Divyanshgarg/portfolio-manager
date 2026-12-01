@@ -6,6 +6,7 @@ together as soon as that day is done. Committed together, a log entry can
 never say `ok` for a day whose prices were lost.
 """
 
+import os
 import time
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
@@ -265,14 +266,20 @@ class PriceService:
 
 
 def build_price_service(session: Session, client: httpx.Client, today: date) -> PriceService:
-    """The service wired to the real sources, pausing between requests."""
+    """The service wired to the real sources, pausing between requests.
+
+    LEDGER_FAST_RETRIES=1 drops the pacing and retry backoff to zero. It exists
+    for tests that point the sources at a dead port; unset, nothing changes.
+    """
+    fast = os.environ.get("LEDGER_FAST_RETRIES") == "1"
+    retry = {"backoff_seconds": 0.0} if fast else {}
     return PriceService(
         session,
-        nse=NseBhavcopyAdapter(client, today=today),
-        bse=BseBhavcopyAdapter(client, today=today),
+        nse=NseBhavcopyAdapter(client, today=today, **retry),
+        bse=BseBhavcopyAdapter(client, today=today, **retry),
         amfi=AmfiNavAdapter(client),
         mfapi=MfapiHistoryAdapter(client),
-        nse_index=NseIndexAdapter(client, today=today),
+        nse_index=NseIndexAdapter(client, today=today, **retry),
         today=today,
-        pause=lambda: time.sleep(PAUSE_SECONDS),
+        pause=(lambda: None) if fast else (lambda: time.sleep(PAUSE_SECONDS)),
     )

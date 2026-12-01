@@ -37,7 +37,8 @@ def test_upgrade_is_a_no_op_when_an_index_row_already_has_that_symbol(session):
     with engine.begin() as conn:
         assert migration.ensure_nifty50(conn) is False
 
-    assert [r.id for r in nifty_rows(session)] == ["MYNIFTY"]
+    assert [tuple(r) for r in nifty_rows(session)] == [
+        ("MYNIFTY", "Nifty fifty", " NIFTY  50 ", "INDEX", "EQUITY", "MARKET_PRICE", "INR")]
 
 
 def test_upgrade_does_not_collide_with_an_existing_id(session):
@@ -72,3 +73,15 @@ def test_downgrade_removes_an_unused_row(session):
         migration.remove_nifty50(conn)
 
     assert nifty_rows(session) == []
+
+
+def test_downgrade_keeps_a_row_it_did_not_create(session):
+    session.add(Instrument(id="NIFTY50", symbol="Other", exchange="NSE", name="Other",
+                           asset_class="EQUITY", valuation_method="MARKET_PRICE",
+                           currency="INR"))
+    session.commit()
+
+    with engine.begin() as conn:
+        migration.remove_nifty50(conn)
+
+    assert session.execute(text("SELECT count(*) FROM instruments")).scalar() == 1

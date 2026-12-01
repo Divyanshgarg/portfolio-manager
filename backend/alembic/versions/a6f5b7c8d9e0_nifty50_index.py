@@ -59,7 +59,8 @@ def ensure_nifty50(bind) -> bool:
 def remove_nifty50(bind) -> None:
     """Delete the row only if nothing refers to it."""
     bind.execute(sa.text(
-        "DELETE FROM instruments WHERE id = :id"
+        "DELETE FROM instruments WHERE id = :id AND exchange = 'INDEX'"
+        " AND symbol = 'Nifty 50' AND name = 'NIFTY 50'"
         " AND NOT EXISTS (SELECT 1 FROM prices WHERE instrument_id = :id)"
         " AND NOT EXISTS (SELECT 1 FROM transactions WHERE instrument_id = :id)"
     ), {"id": NIFTY_ID})

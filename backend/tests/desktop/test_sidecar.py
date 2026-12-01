@@ -46,7 +46,8 @@ class Sidecar:
         # A new database already tracks NIFTY 50, so a launch fetch asks NSE.
         # Point every outbound request at a dead port: nothing leaves the machine.
         env.update(HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
-                   ALL_PROXY="http://127.0.0.1:9", NO_PROXY="127.0.0.1,localhost")
+                   ALL_PROXY="http://127.0.0.1:9", NO_PROXY="127.0.0.1,localhost",
+                   LEDGER_FAST_RETRIES="1")  # no retry backoff or pacing: fail fast
         home.parent.mkdir(parents=True, exist_ok=True)
         self.stderr = open(home.parent / f"{home.name}-stderr-{time.monotonic_ns()}.txt", "w")
         self.proc = subprocess.Popen(
@@ -143,7 +144,7 @@ def test_launch_with_no_prices_runs_the_refresh_and_reports_it(home):
     status_url = f"http://127.0.0.1:{port}/api/prices/refresh-status"
     first = httpx.get(status_url).json()  # the UI's first poll already sees it
     assert first["running"] or first["last_report"] is not None, first
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 15
     while (body := httpx.get(status_url).json())["last_report"] is None:
         assert time.monotonic() < deadline, f"no launch refresh report: {body}"
         time.sleep(0.1)
@@ -355,7 +356,7 @@ def test_sigterm_with_a_slow_request_in_flight_stops_within_budget(home):
                 result.append(e)
 
         threading.Thread(target=slow_get, daemon=True).start()
-        deadline = time.monotonic() + 60
+        deadline = time.monotonic() + 15
         while not watcher.execute(
             "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
         ).fetchone()[0]:
