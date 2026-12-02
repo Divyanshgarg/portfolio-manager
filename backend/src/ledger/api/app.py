@@ -55,15 +55,21 @@ def create_app(api_prefix: str = "", static_dir: Path | None = None) -> FastAPI:
 
 
 def _serve_ui(app: FastAPI, static_dir: Path, api_segment: str) -> None:
-    """Serve the built UI: /assets as static files, anything else falls back to index.html."""
+    """Serve the built UI: /assets as static files, files at the root of the build (Vite's
+    public/, e.g. theme-init.js) as themselves, anything else falls back to index.html."""
     app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+    root = static_dir.resolve()
+    top_level = {p.name for p in root.iterdir() if p.is_file()}
 
     # Registered last so it never shadows an API route.
     @app.get("/{path:path}", include_in_schema=False)
     def ui(path: str) -> FileResponse:
         if api_segment and (path == api_segment or path.startswith(api_segment + "/")):
             raise HTTPException(status_code=404)
-        return FileResponse(static_dir / "index.html")
+        # Only names listed from the build folder itself, so no path can reach outside it.
+        if path in top_level:
+            return FileResponse(root / path)
+        return FileResponse(root / "index.html")
 
 
 app = create_app()

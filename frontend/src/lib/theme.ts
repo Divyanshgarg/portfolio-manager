@@ -58,6 +58,10 @@ export function useTheme(): [ThemeChoice, (c: ThemeChoice) => void] {
   // One store for every toggle, so a hidden one never repaints with a stale choice.
   const choice = useSyncExternalStore(subscribe, readTheme, () => "system" as ThemeChoice);
 
+  // Paint whatever the choice is now. theme-init.js normally did this before first paint;
+  // this keeps the page right if that script was missing or the choice changed elsewhere.
+  useEffect(() => paint(choice), [choice]);
+
   useEffect(() => {
     if (choice !== "system") return;
     const mq = window.matchMedia(DARK_QUERY);

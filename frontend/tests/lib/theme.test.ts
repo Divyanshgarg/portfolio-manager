@@ -98,6 +98,13 @@ describe("theme-init.js", () => {
 });
 
 describe("ThemeToggle", () => {
+  it("paints the theme itself on mount, even if the bootstrap script never ran", () => {
+    mockMatchMedia(true);   // system is dark, nothing stored, <html> still unpainted
+    render(createElement(ThemeToggle));
+    expect(root.classList.contains("dark")).toBe(true);
+    expect(root.style.colorScheme).toBe("dark");
+  });
+
   it("cycles light, dark, system and updates its label", () => {
     localStorage.setItem("ledger.theme", "light");
     render(createElement(ThemeToggle));
