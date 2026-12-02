@@ -373,6 +373,12 @@ requests) on its first launch and on every price refresh. A first launch with
 no network therefore shows a refresh failure; the app still works from stored
 prices once it is back online and you refresh.
 
+The desktop app refreshes prices in the background when it opens and the
+newest close is older than the last weekday. Today's closes appear only in the
+evening, so to avoid re-reading the same week on every relaunch it skips that
+launch refresh if any price fetch (a launch or the Refresh prices button) ran
+in the last 3 hours. Refresh prices always fetches.
+
 The theme toggle in the top bar cycles light, dark and system, and the choice
 is remembered per browser. The dark class is set before the app loads, so there
 is no flash of the wrong theme.

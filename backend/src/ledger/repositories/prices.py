@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import NamedTuple
 
@@ -170,6 +170,10 @@ class FetchLogRepository:
             },
         )
         self.session.execute(stmt)
+
+    def last_checked(self) -> datetime | None:
+        """When any source was last asked for any day, or None if never."""
+        return self.session.scalar(select(func.max(PriceFetchLog.checked_at)))
 
     def outcome_for(self, source: str, fetch_date: date) -> FetchOutcome | None:
         stmt = select(PriceFetchLog.outcome).where(
