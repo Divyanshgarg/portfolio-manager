@@ -1,6 +1,7 @@
 import { Link, NavLink } from "react-router";
 import { Ticker } from "./Ticker";
 import { ThemeToggle } from "./ThemeToggle";
+import { inDesktopApp } from "../lib/desktop";
 
 export const TABS = [
   { to: "/", label: "Dashboard", end: true },
@@ -16,10 +17,17 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
     ? "border-accent text-accent"
     : "border-transparent text-muted hover:text-strong"}`;
 
-/** Fixed 48px bar: wordmark, ticker, tabs and theme toggle. Tabs move to the bottom bar below md. */
+/**
+ * Fixed 48px bar: wordmark, ticker, tabs and theme toggle. Tabs move to the bottom bar below md.
+ * In the desktop app it is also the window's title bar: the macOS traffic lights sit over its
+ * left end, and its empty space drags the window (double-click zooms).
+ */
 export function TopBar({ onOpenHoldings }: { onOpenHoldings?: () => void }) {
+  const desktop = inDesktopApp();
   return (
-    <header className="fixed inset-x-0 top-0 z-40 flex h-12 items-center gap-4 border-b border-line bg-surface px-4">
+    <header
+      {...(desktop ? { "data-tauri-drag-region": "" } : {})}
+      className={`fixed inset-x-0 top-0 z-40 flex h-12 select-none items-center gap-4 border-b border-line bg-surface pr-4 ${desktop ? "pl-[84px]" : "pl-4"}`}>
       <Link to="/" className="rounded-sm text-lg font-semibold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         Ledger
       </Link>

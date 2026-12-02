@@ -1,6 +1,11 @@
 {
   "identifier": "default",
-  "description": "The bundled loading/error page only: read the startup status and open the logs folder. No `remote` entry, so the sidecar's http://127.0.0.1 origin gets no IPC at all.",
+  "description": "The bundled loading/error page: read the startup status, open the logs folder, and drag or zoom the window from its title strip. No `remote` entry; the sidecar's http://127.0.0.1 origin gets only what window-chrome.json grants.",
   "windows": ["main"],
-  "permissions": ["allow-status", "allow-open-logs"]
+  "permissions": [
+    "allow-status",
+    "allow-open-logs",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
+  ]
 }

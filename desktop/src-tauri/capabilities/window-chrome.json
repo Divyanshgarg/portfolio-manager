@@ -1,0 +1,16 @@
+{
+  "identifier": "window-chrome",
+  "description": "The app UI served by the sidecar on http://127.0.0.1 may only drag and zoom the window from its top bar (the bar replaces the macOS title bar). Nothing else.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*"
+    ]
+  },
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
+  ]
+}

@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { API } from "../msw/handlers";
 import { server } from "../msw/server";
@@ -146,5 +146,27 @@ describe("the app shell", () => {
     renderRoute("/nowhere");
 
     expect(await screen.findByRole("link", { name: "Back to the dashboard" })).toHaveClass("text-accent");
+  });
+});
+
+describe("the top bar in the desktop app", () => {
+  const w = window as unknown as Record<string, unknown>;
+  afterEach(() => { delete w.__TAURI_INTERNALS__; });
+
+  it("doubles as the window's title bar: it drags the window and leaves room for the traffic lights", () => {
+    w.__TAURI_INTERNALS__ = {};
+    renderRoute("/");
+
+    const bar = screen.getByRole("banner");
+    expect(bar).toHaveAttribute("data-tauri-drag-region");
+    expect(bar).toHaveClass("pl-[84px]");
+  });
+
+  it("is a plain bar in a browser", () => {
+    renderRoute("/");
+
+    const bar = screen.getByRole("banner");
+    expect(bar).not.toHaveAttribute("data-tauri-drag-region");
+    expect(bar).not.toHaveClass("pl-[84px]");
   });
 });

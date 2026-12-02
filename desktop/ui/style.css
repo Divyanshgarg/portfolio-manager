@@ -34,6 +34,8 @@ body {
   user-select: none;
   cursor: default;
 }
+/* The window has no native title bar (titleBarStyle Overlay): this strip drags it. */
+.titlebar { position: fixed; inset: 0 0 auto 0; height: 48px; }
 main {
   min-height: 100%;
   display: flex;
