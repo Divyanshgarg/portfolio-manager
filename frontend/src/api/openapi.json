@@ -83,6 +83,100 @@
         "title": "AccountOut",
         "type": "object"
       },
+      "AccountSummaryOut": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_type": {
+            "title": "Account Type",
+            "type": "string"
+          },
+          "cost_basis": {
+            "title": "Cost Basis",
+            "type": "string"
+          },
+          "day_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Pct"
+          },
+          "holdings": {
+            "title": "Holdings",
+            "type": "integer"
+          },
+          "institution": {
+            "title": "Institution",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "market_value": {
+            "title": "Market Value",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unpriced": {
+            "title": "Unpriced",
+            "type": "integer"
+          },
+          "unrealized_gain": {
+            "title": "Unrealized Gain",
+            "type": "string"
+          },
+          "unrealized_gain_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Gain Pct"
+          }
+        },
+        "required": [
+          "account_id",
+          "name",
+          "institution",
+          "account_type",
+          "is_active",
+          "holdings",
+          "unpriced",
+          "market_value",
+          "cost_basis",
+          "unrealized_gain",
+          "unrealized_gain_pct",
+          "day_change",
+          "day_change_pct"
+        ],
+        "title": "AccountSummaryOut",
+        "type": "object"
+      },
       "AccountType": {
         "enum": [
           "DEMAT",
@@ -252,9 +346,42 @@
             "title": "Asset Class",
             "type": "string"
           },
+          "avg_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Cost"
+          },
           "cost_basis": {
             "title": "Cost Basis",
             "type": "string"
+          },
+          "day_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Pct"
           },
           "instrument_id": {
             "title": "Instrument Id",
@@ -274,6 +401,17 @@
               }
             ],
             "title": "Market Value"
+          },
+          "prev_close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Close"
           },
           "price": {
             "anyOf": [
@@ -359,7 +497,11 @@
           "asset_class",
           "account_name",
           "unrealized_gain_pct",
-          "weight_pct"
+          "weight_pct",
+          "prev_close",
+          "day_change",
+          "day_change_pct",
+          "avg_cost"
         ],
         "title": "HoldingOut",
         "type": "object"
@@ -894,6 +1036,28 @@
             "title": "Cost Basis",
             "type": "string"
           },
+          "day_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Pct"
+          },
           "latest_price_date": {
             "anyOf": [
               {
@@ -949,7 +1113,9 @@
           "unpriced",
           "stale",
           "adjusted",
-          "by_asset_class"
+          "by_asset_class",
+          "day_change",
+          "day_change_pct"
         ],
         "title": "PortfolioSummaryOut",
         "type": "object"
@@ -1129,6 +1295,85 @@
           "reason"
         ],
         "title": "SkippedRowOut",
+        "type": "object"
+      },
+      "TickerOut": {
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prev_close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Close"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "name",
+          "close",
+          "prev_close",
+          "price_date",
+          "change",
+          "change_pct"
+        ],
+        "title": "TickerOut",
         "type": "object"
       },
       "TransactionCreate": {
@@ -2059,6 +2304,87 @@
           }
         },
         "summary": "Open Lots",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/market/ticker": {
+      "get": {
+        "description": "Each tracked index's latest close and its change from the close before.\n\nNIFTY 50 comes first, then the rest by name. An index with no price, or\nonly one, is listed with nulls where the figures are unknown.",
+        "operationId": "ticker_market_ticker_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TickerOut"
+                  },
+                  "title": "Response Ticker Market Ticker Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ticker",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/portfolio/accounts": {
+      "get": {
+        "description": "Every account with its value, gain and day change on `as_of`, by default\ntoday in India. Accounts without holdings are listed with zero values.",
+        "operationId": "portfolio_accounts_portfolio_accounts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccountSummaryOut"
+                  },
+                  "title": "Response Portfolio Accounts Portfolio Accounts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portfolio Accounts",
         "tags": [
           "portfolio"
         ]

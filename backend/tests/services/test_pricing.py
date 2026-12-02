@@ -494,3 +494,27 @@ def test_a_bse_day_is_logged_under_its_own_source(bse_only):
     service(bse_only, nse=FakeNse({FRIDAY: ok_day()}), bse=bse).fetch_latest()
 
     assert FetchLogRepository(bse_only).outcome_for("bse", FRIDAY) is FetchOutcome.OK
+
+
+def test_no_backoff_override_needs_its_exact_test_only_value(session, monkeypatch):
+    import httpx
+
+    from ledger.services.pricing import (
+        NO_BACKOFF_ENV, NO_BACKOFF_VALUE, PAUSE_SECONDS, build_price_service,
+    )
+
+    def built():
+        with httpx.Client() as client:
+            return build_price_service(session, client, date(2026, 9, 18))
+
+    for value in ("1", "true", "tests-only", ""):
+        monkeypatch.setenv(NO_BACKOFF_ENV, value)
+        svc = built()
+        assert svc.nse.backoff_seconds == 2.0 and svc.nse_index.backoff_seconds == 2.0
+        assert svc.bse.backoff_seconds == 2.0
+
+    monkeypatch.setenv(NO_BACKOFF_ENV, NO_BACKOFF_VALUE)
+    svc = built()
+    assert svc.nse.backoff_seconds == 0.0 and svc.bse.backoff_seconds == 0.0
+    assert svc.nse_index.backoff_seconds == 0.0
+    assert PAUSE_SECONDS == 0.5

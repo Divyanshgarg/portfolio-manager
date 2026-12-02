@@ -250,4 +250,20 @@ describe("Transactions", () => {
     expect(row).toHaveTextContent("₹1,250.00");
     expect(row).not.toHaveTextContent("—");
   });
+
+  it("transactions can be filtered by account", async () => {
+    const seen: string[] = [];
+    server.use(http.get(`${API}/transactions`, ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return HttpResponse.json(f.transactions);
+    }));
+    renderRoute("/transactions");
+    await screen.findByRole("table", { name: "Ledger" });
+    const filter = screen.getByLabelText("Filter by account");
+    await within(filter).findByRole("option", { name: "Kuvera" });
+
+    await userEvent.selectOptions(filter, "KUVERA");
+
+    await waitFor(() => expect(seen.at(-1)).toBe("?account_id=KUVERA"));
+  });
 });

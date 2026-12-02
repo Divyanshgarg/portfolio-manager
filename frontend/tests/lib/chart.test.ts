@@ -1,3 +1,5 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { chartColors, useChartColors } from "../../src/lib/chartColors";
 import { describe, expect, it } from "vitest";
 import { compactINR, placeMarkers, priceTick, toSlices, toValueSeries, tradeMarkers } from "../../src/lib/chart";
 import * as f from "../msw/fixtures";
@@ -99,5 +101,32 @@ describe("chart transforms", () => {
     [125000, "₹1,25,000"],
   ])("priceTick(%s) is %s, so close prices get distinct axis labels", (n, expected) => {
     expect(priceTick(n)).toBe(expected);
+  });
+});
+
+describe("chartColors", () => {
+  it("reads CSS variables from the document root", () => {
+    const vars = { "--line": "#eeeeee", "--muted": "#666666", "--accent": "#2f6db8", "--gain": "#15803d", "--loss": "#dc2626", "--surface": "#ffffff" };
+    for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
+    const c = chartColors();
+    expect(c).toMatchObject({ grid: "#eeeeee", axis: "#666666", line: "#2f6db8", accent: "#2f6db8", gain: "#15803d", loss: "#dc2626" });
+    expect(c.series.length).toBeGreaterThanOrEqual(5);
+    expect(c.series[0]).toBe("#2f6db8");
+    expect(c.series.length).toBeGreaterThanOrEqual(7);
+    expect(new Set(c.series).size).toBe(c.series.length);
+    for (const s of c.series) expect(s).toMatch(/^#[0-9a-f]{6}$/i);
+    for (const k of Object.keys(vars)) document.documentElement.style.removeProperty(k);
+  });
+
+  it("re-reads when the theme class on <html> changes", async () => {
+    const root = document.documentElement;
+    root.style.setProperty("--accent", "#111111");
+    const { result } = renderHook(() => useChartColors());
+    expect(result.current.accent).toBe("#111111");
+    root.style.setProperty("--accent", "#222222");
+    await act(async () => { root.classList.add("dark"); });
+    await waitFor(() => expect(result.current.accent).toBe("#222222"));
+    root.classList.remove("dark");
+    root.style.removeProperty("--accent");
   });
 });

@@ -1,26 +1,30 @@
-/* Ledger's slate palette (Tailwind slate-50…950, sky-600) with no network fonts. */
+/* Ledger's Kite-style palette (frontend/src/index.css tokens) with no network fonts,
+   so the loading screen matches the app it hands over to, in light and dark. */
 :root {
-  --bg: #f8fafc;          /* slate-50 */
-  --card: #ffffff;
-  --border: #e2e8f0;      /* slate-200 */
-  --text: #0f172a;        /* slate-900 */
-  --muted: #64748b;       /* slate-500 */
-  --detail-bg: #f1f5f9;   /* slate-100 */
-  --accent: #0284c7;      /* sky-600 */
-  --accent-hover: #0369a1;/* sky-700 */
-  --track: #e2e8f0;       /* slate-200 */
+  color-scheme: light dark;
+  --bg: #ffffff;          /* canvas */
+  --card: #ffffff;        /* surface */
+  --border: #eeeeee;      /* line */
+  --text: #444444;        /* fg */
+  --muted: #666666;
+  --detail-bg: #f9f9f9;   /* surface-alt */
+  --accent: #2f6db8;
+  --accent-hover: #285d9d;
+  --on-accent: #ffffff;
+  --track: #eeeeee;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #020617;        /* slate-950 */
-    --card: #0f172a;      /* slate-900 */
-    --border: #1e293b;    /* slate-800 */
-    --text: #f1f5f9;      /* slate-100 */
-    --muted: #94a3b8;     /* slate-400 */
-    --detail-bg: #1e293b; /* slate-800 */
-    --accent: #0284c7;
-    --accent-hover: #0ea5e9;
-    --track: #1e293b;
+    --bg: #191919;
+    --card: #1f1f1f;
+    --border: #333333;
+    --text: #e6e6e6;
+    --muted: #9a9a9a;
+    --detail-bg: #262626;
+    --accent: #4a90e2;
+    --accent-hover: #6aa4e8;
+    --on-accent: #111111;
+    --track: #333333;
   }
 }
 * { box-sizing: border-box; }
@@ -34,6 +38,8 @@ body {
   user-select: none;
   cursor: default;
 }
+/* The window has no native title bar (titleBarStyle Overlay): this strip drags it. */
+.titlebar { position: fixed; inset: 0 0 auto 0; height: 48px; }
 main {
   min-height: 100%;
   display: flex;
@@ -60,9 +66,8 @@ main {
   max-width: 560px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 4px;
   padding: 24px;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06);
 }
 h1 { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
 .detail {
@@ -81,10 +86,10 @@ button {
   font: inherit;
   font-size: 14px;
   font-weight: 500;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
   border: 0;
-  border-radius: 8px;
+  border-radius: 3px;
   padding: 8px 14px;
   cursor: pointer;
 }

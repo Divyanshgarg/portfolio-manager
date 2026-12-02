@@ -1,9 +1,9 @@
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import NamedTuple
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -75,6 +75,32 @@ class PriceRepository:
         row = self.session.execute(stmt).first()
         return None if row is None else _stored(row)
 
+    def previous_closes(
+        self, points: Iterable[tuple[str, date]]
+    ) -> dict[str, StoredPrice]:
+        """For each (instrument_id, on), the latest price strictly before `on`.
+
+        One query for all of them. An instrument with nothing earlier is
+        absent from the result. Keeps one `on` per instrument (the last given),
+        so callers pass one price date per instrument.
+        """
+        wanted = dict(points)
+        if not wanted:
+            return {}
+        rank = func.row_number().over(
+            partition_by=DailyPrice.instrument_id, order_by=DailyPrice.price_date.desc()
+        ).label("rank")
+        ranked = (
+            select(*_PRICE_COLUMNS, rank)
+            .where(or_(*(
+                and_(DailyPrice.instrument_id == instrument_id, DailyPrice.price_date < on)
+                for instrument_id, on in wanted.items()
+            )))
+            .subquery()
+        )
+        rows = self.session.execute(select(*ranked.c).where(ranked.c.rank == 1))
+        return {r.instrument_id: _stored(r) for r in rows}
+
     def history(self, instrument_id: str, start: date, end: date) -> list[StoredPrice]:
         stmt = (
             select(*_PRICE_COLUMNS)
@@ -144,6 +170,10 @@ class FetchLogRepository:
             },
         )
         self.session.execute(stmt)
+
+    def last_checked(self) -> datetime | None:
+        """When any source was last asked for any day, or None if never."""
+        return self.session.scalar(select(func.max(PriceFetchLog.checked_at)))
 
     def outcome_for(self, source: str, fetch_date: date) -> FetchOutcome | None:
         stmt = select(PriceFetchLog.outcome).where(

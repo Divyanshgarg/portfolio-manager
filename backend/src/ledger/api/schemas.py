@@ -223,12 +223,14 @@ class PortfolioSummaryOut(BaseModel):
     stale: int
     adjusted: int
     by_asset_class: list[ClassWeightOut]
+    day_change: Decimal | None
+    day_change_pct: Decimal | None
 
     @field_serializer("market_value", "cost_basis", "unrealized_gain")
     def _decimal_as_string(self, v: Decimal) -> str:
         return str(v)
 
-    @field_serializer("unrealized_gain_pct")
+    @field_serializer("unrealized_gain_pct", "day_change", "day_change_pct")
     def _optional_decimal_as_string(self, v: Decimal | None) -> str | None:
         return None if v is None else str(v)
 
@@ -239,9 +241,39 @@ class HoldingOut(PositionValueOut):
     account_name: str
     unrealized_gain_pct: Decimal | None
     weight_pct: Decimal | None
+    prev_close: Decimal | None
+    day_change: Decimal | None
+    day_change_pct: Decimal | None
+    avg_cost: Decimal | None
 
-    @field_serializer("unrealized_gain_pct", "weight_pct")
+    @field_serializer(
+        "unrealized_gain_pct", "weight_pct", "prev_close", "day_change", "day_change_pct", "avg_cost"
+    )
     def _optional_pct_as_string(self, v: Decimal | None) -> str | None:
+        return None if v is None else str(v)
+
+
+class AccountSummaryOut(BaseModel):
+    account_id: str
+    name: str
+    institution: str
+    account_type: str
+    is_active: bool
+    holdings: int
+    unpriced: int
+    market_value: Decimal
+    cost_basis: Decimal
+    unrealized_gain: Decimal
+    unrealized_gain_pct: Decimal | None
+    day_change: Decimal | None
+    day_change_pct: Decimal | None
+
+    @field_serializer("market_value", "cost_basis", "unrealized_gain")
+    def _decimal_as_string(self, v: Decimal) -> str:
+        return str(v)
+
+    @field_serializer("unrealized_gain_pct", "day_change", "day_change_pct")
+    def _optional_decimal_as_string(self, v: Decimal | None) -> str | None:
         return None if v is None else str(v)
 
 
@@ -329,3 +361,17 @@ class ImportBatchOut(BaseModel):
     undone_at: datetime | None
     # BUYs the import booked; reversals of them are not counted.
     transaction_count: int
+
+
+class TickerOut(BaseModel):
+    instrument_id: str
+    name: str
+    close: Decimal | None
+    prev_close: Decimal | None
+    price_date: date | None
+    change: Decimal | None
+    change_pct: Decimal | None
+
+    @field_serializer("close", "prev_close", "change", "change_pct")
+    def _optional_decimal_as_string(self, v: Decimal | None) -> str | None:
+        return None if v is None else str(v)

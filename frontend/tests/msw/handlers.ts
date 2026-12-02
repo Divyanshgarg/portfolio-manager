@@ -6,6 +6,8 @@ export const API = "*/api";
 /** A happy-path answer for every endpoint; tests override per case with server.use(). */
 export const defaultHandlers = [
   http.get(`${API}/portfolio/summary`, () => HttpResponse.json(f.summary)),
+  http.get(`${API}/market/ticker`, () => HttpResponse.json(f.ticker)),
+  http.get(`${API}/portfolio/accounts`, () => HttpResponse.json(f.accountSummaries)),
   http.get(`${API}/holdings`, () => HttpResponse.json(f.holdings)),
   http.get(`${API}/valuations`, () => HttpResponse.json(f.valuations)),
   // Before /prices/:id, which would take "refresh-status" as an instrument id.

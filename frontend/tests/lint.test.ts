@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
@@ -32,5 +34,15 @@ describe("the money rule", () => {
 
   it("allows conversion in tests", async () => {
     expect(await ruleIds("export const x = Number('1.5');", "tests/example.test.ts")).toEqual([]);
+  });
+});
+
+describe("design tokens", () => {
+  it("src/**/*.tsx uses no raw palette colour classes", () => {
+    const raw = /\b(slate|gray|zinc|neutral|stone|sky|emerald|rose|amber|red|green|blue|yellow|orange)-\d{2,3}\b|\b(bg-white|text-black)\b|\b(bg|text)-black\b(?!\/)/;
+    const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith(".tsx") ? [join(dir, e.name)] : []);
+    const offenders = walk("src").filter((f) => raw.test(readFileSync(f, "utf8")));
+    expect(offenders).toEqual([]);
   });
 });

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import type { Transaction } from "../api/client";
+import type { Transaction, TransactionFilters } from "../api/client";
 import { useAccounts, useInstruments, useTransactions } from "../api/queries";
 import { Badge } from "../components/Badge";
+import { Button } from "../components/Button";
 import { SelectField, TextField } from "../components/Field";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
@@ -22,7 +23,73 @@ function RowAction({ txn, onReverse }: { txn: Transaction; onReverse: (t: Transa
   if (txn.reverses_txn_id) return <Badge tone="muted">reversal</Badge>;
   return (
     <button type="button" onClick={() => onReverse(txn)}
-      className="min-h-11 rounded border border-slate-300 px-3 py-0.5 text-xs md:min-h-0 md:px-2 dark:border-slate-700">Reverse</button>
+      className="min-h-11 rounded-[3px] border border-line px-3 py-0.5 text-xs text-fg hover:bg-surface-alt md:min-h-0 md:px-2">Reverse</button>
+  );
+}
+
+/** The ledger for a set of filters: table on desktop, cards on phone, plus the reverse dialog. */
+export function TransactionsTable({ filters }: { filters: TransactionFilters }) {
+  const accounts = useAccounts();
+  const instruments = useInstruments();
+  const [reversing, setReversing] = useState<Transaction | null>(null);
+  const txns = useTransactions(filters);
+
+  const accountName = (id: string) => accounts.data?.find((a) => a.id === id)?.name ?? id;
+  const instrumentName = (id: string | null) =>
+    id === null ? DASH : instruments.data?.find((i) => i.id === id)?.name ?? id;
+
+  return (
+    <>
+      {txns.isPending && <Skeleton className="h-40" />}
+      {txns.isError && <ErrorState error={txns.error} onRetry={() => txns.refetch()} />}
+      {txns.data && txns.data.length === 0 && <EmptyState title="No transactions match these filters" />}
+      {txns.data && txns.data.length > 0 && (
+        <>
+          <div className="hidden overflow-x-auto rounded-[4px] border border-line bg-surface md:block">
+            <table aria-label="Ledger" className="w-full text-sm">
+              <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Date</th><th className="pr-3 font-medium">Type</th>
+                  <th className="pr-3 font-medium">Account</th><th className="pr-3 font-medium">Instrument</th>
+                  <th className="pr-3 font-medium">Details</th><th className="text-right font-medium">Amount</th><th className="px-3" />
+                </tr>
+              </thead>
+              <tbody>
+                {txns.data.map((t) => (
+                  <tr key={t.id} className="border-t border-line hover:bg-surface-alt">
+                    <td className="px-3 py-2">{formatDate(t.trade_date)}</td>
+                    <td className="pr-3">{txnTypeLabel(t.txn_type)}</td>
+                    <td className="pr-3">{accountName(t.account_id)}</td>
+                    <td className="pr-3">{instrumentName(t.instrument_id)}</td>
+                    <td className="pr-3 tabular-nums">{txnDetails(t)}</td>
+                    <td className="text-right tabular-nums text-strong">{formatINR(t.net_amount)}</td>
+                    <td className="px-3 text-right"><RowAction txn={t} onReverse={setReversing} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <ul aria-label="Ledger (phone)" className="space-y-2 md:hidden">
+            {txns.data.map((t) => (
+              <li key={t.id} className="rounded-[4px] border border-line bg-surface p-3 text-sm">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-medium text-strong">{txnTypeLabel(t.txn_type)} · {instrumentName(t.instrument_id)}</span>
+                  <span className="tabular-nums text-strong">{formatINR(t.net_amount)}</span>
+                </div>
+                <div className="mt-1 flex items-baseline justify-between gap-2 text-muted">
+                  <span>{formatDate(t.trade_date)} · {accountName(t.account_id)}</span>
+                  <span className="tabular-nums">{txnDetails(t)}</span>
+                </div>
+                <div className="mt-2"><RowAction txn={t} onReverse={setReversing} /></div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <ReverseDialog txn={reversing} instrumentName={reversing ? instrumentName(reversing.instrument_id) : ""}
+        onClose={() => setReversing(null)} />
+    </>
   );
 }
 
@@ -35,24 +102,14 @@ export default function Transactions() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [adding, setAdding] = useState(false);
-  const [reversing, setReversing] = useState<Transaction | null>(null);
-
-  const txns = useTransactions({
-    account_id: accountId, instrument_id: instrumentId, txn_type: txnType, from, to,
-  });
-
-  const accountName = (id: string) => accounts.data?.find((a) => a.id === id)?.name ?? id;
-  const instrumentName = (id: string | null) =>
-    id === null ? DASH : instruments.data?.find((i) => i.id === id)?.name ?? id;
 
   return (
     <>
       <PageHeader title="Transactions" actions={
         <>
           <Link to="/import"
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium dark:border-slate-700">Import</Link>
-          <button type="button" onClick={() => setAdding(true)}
-            className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white">New transaction</button>
+            className="rounded-[3px] border border-line px-4 py-2 text-sm font-medium text-fg hover:bg-surface-alt">Import</Link>
+          <Button variant="primary" onClick={() => setAdding(true)}>New transaction</Button>
         </>
       } />
 
@@ -67,56 +124,9 @@ export default function Transactions() {
         <TextField label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
       </div>
 
-      {txns.isPending && <Skeleton className="h-40" />}
-      {txns.isError && <ErrorState error={txns.error} onRetry={() => txns.refetch()} />}
-      {txns.data && txns.data.length === 0 && <EmptyState title="No transactions match these filters" />}
-      {txns.data && txns.data.length > 0 && (
-        <>
-          <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white md:block dark:border-slate-800 dark:bg-slate-900">
-            <table aria-label="Ledger" className="w-full text-sm">
-              <thead className="text-left text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Date</th><th className="pr-3">Type</th><th className="pr-3">Account</th>
-                  <th className="pr-3">Instrument</th><th className="pr-3">Details</th><th className="text-right">Amount</th><th className="px-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {txns.data.map((t) => (
-                  <tr key={t.id} className="border-t border-slate-100 dark:border-slate-800">
-                    <td className="px-3 py-2">{formatDate(t.trade_date)}</td>
-                    <td className="pr-3">{txnTypeLabel(t.txn_type)}</td>
-                    <td className="pr-3">{accountName(t.account_id)}</td>
-                    <td className="pr-3">{instrumentName(t.instrument_id)}</td>
-                    <td className="pr-3 tabular-nums">{txnDetails(t)}</td>
-                    <td className="text-right tabular-nums">{formatINR(t.net_amount)}</td>
-                    <td className="px-3 text-right"><RowAction txn={t} onReverse={setReversing} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <ul aria-label="Ledger (phone)" className="space-y-2 md:hidden">
-            {txns.data.map((t) => (
-              <li key={t.id} className="rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-medium">{txnTypeLabel(t.txn_type)} · {instrumentName(t.instrument_id)}</span>
-                  <span className="tabular-nums">{formatINR(t.net_amount)}</span>
-                </div>
-                <div className="mt-1 flex items-baseline justify-between gap-2 text-slate-500 dark:text-slate-400">
-                  <span>{formatDate(t.trade_date)} · {accountName(t.account_id)}</span>
-                  <span className="tabular-nums">{txnDetails(t)}</span>
-                </div>
-                <div className="mt-2"><RowAction txn={t} onReverse={setReversing} /></div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <TransactionsTable filters={{ account_id: accountId, instrument_id: instrumentId, txn_type: txnType, from, to }} />
 
       <NewTransactionDialog open={adding} onClose={() => setAdding(false)} />
-      <ReverseDialog txn={reversing} instrumentName={reversing ? instrumentName(reversing.instrument_id) : ""}
-        onClose={() => setReversing(null)} />
     </>
   );
 }

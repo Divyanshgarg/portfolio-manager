@@ -13,3 +13,10 @@ test("the phone layout uses a bottom tab bar and stacked holdings", async ({ pag
   await page.getByRole("navigation", { name: "Primary (mobile)" }).getByRole("link", { name: "Dashboard" }).click();
   await expect(page.getByTestId("net-worth")).toBeVisible();
 });
+
+test("phone bottom-bar tabs are at least 44px tall (rem utilities are not shrunk)", async ({ page }) => {
+  await page.goto("/holdings");
+  const tab = page.getByRole("navigation", { name: "Primary (mobile)" }).getByRole("link", { name: "Dashboard" });
+  const box = await tab.boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+});

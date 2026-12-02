@@ -10,6 +10,7 @@ def desktop_client(tmp_path, session):
     (tmp_path / "assets").mkdir()
     (tmp_path / "index.html").write_text("<!doctype html><div id=root></div>")
     (tmp_path / "assets" / "app.js").write_text("console.log(1)")
+    (tmp_path / "theme-init.js").write_text("paint()")
     app = create_app(api_prefix="/api", static_dir=tmp_path)
     app.dependency_overrides[get_session] = lambda: session
     return TestClient(app)
@@ -53,3 +54,15 @@ def test_path_merely_starting_with_api_is_a_ui_path(desktop_client):
 
 def test_default_app_is_unchanged():
     assert TestClient(create_app()).get("/health").status_code == 200
+
+
+def test_top_level_files_are_served_as_themselves(desktop_client):
+    """Vite copies public/ (theme-init.js) to the root of the build; it must not get index.html."""
+    r = desktop_client.get("/theme-init.js")
+    assert r.text == "paint()"
+    assert r.headers["content-type"].startswith(("text/javascript", "application/javascript"))
+
+
+def test_paths_outside_the_ui_folder_fall_back_to_index(desktop_client):
+    assert "id=root" in desktop_client.get("/..%2F..%2Fetc%2Fpasswd").text
+    assert "id=root" in desktop_client.get("/assets").text

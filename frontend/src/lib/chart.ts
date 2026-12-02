@@ -14,9 +14,6 @@ export interface PriceDatum { date: string; close: number; closeText: string }
 export interface TradeMarker { id: string; date: string; price: number; kind: "BUY" | "SELL"; quantity: string }
 export interface Slice { key: string; name: string; value: number }
 
-export const SLICE_COLORS: readonly string[] =
-  ["#0369a1", "#059669", "#d97706", "#7c3aed", "#db2777", "#475569", "#0d9488"];
-
 export const toValueSeries = (points: ValuationPoint[]): ValueDatum[] =>
   points.map((p) => ({
     date: p.valuation_date,
@@ -70,6 +67,11 @@ const PRICE_TICK = new Intl.NumberFormat("en-IN", { style: "currency", currency:
 
 /** A price axis spans a narrow band (₹1,000 to ₹1,040), where compactINR would print ₹1.0K on every tick. */
 export const priceTick = (n: number): string => PRICE_TICK.format(n);
+
+const POINTS_TICK = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** The same axis for an index, whose levels are points, not rupees. */
+export const pointsTick = (n: number): string => POINTS_TICK.format(n);
 
 /** Axis labels: ₹6.18L, ₹1.25Cr. Never used for a figure a person reads as exact. */
 export function compactINR(n: number): string {

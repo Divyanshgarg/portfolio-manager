@@ -23,6 +23,8 @@ export const keys = {
   lots: (filter: LotFilter) => ["lots", filter] as const,
   transactions: (filters: TransactionFilters) => ["transactions", filters] as const,
   accounts: ["accounts"] as const,
+  ticker: ["ticker"] as const,
+  accountSummaries: ["account-summaries"] as const,
   instruments: ["instruments"] as const,
   instrument: (instrumentId: string) => ["instruments", instrumentId] as const,
   imports: ["imports"] as const,
@@ -34,7 +36,16 @@ export const keys = {
 export const REFRESH_POLL_MS = 2000;
 
 /** Everything derived from the ledger or the price store. */
-const LEDGER_DERIVED = ["summary", "holdings", "valuations", "lots", "transactions", "prices"];
+const LEDGER_DERIVED = [
+  "summary",
+  "holdings",
+  "valuations",
+  "lots",
+  "transactions",
+  "prices",
+  "ticker",
+  "account-summaries",
+];
 
 export function invalidateLedger(qc: QueryClient): Promise<void[]> {
   return Promise.all(LEDGER_DERIVED.map((key) => qc.invalidateQueries({ queryKey: [key] })));
@@ -50,6 +61,9 @@ export const useLots = (filter: LotFilter, enabled = true) =>
   useQuery({ queryKey: keys.lots(filter), queryFn: () => api.lots(filter), enabled });
 export const useTransactions = (filters: TransactionFilters) =>
   useQuery({ queryKey: keys.transactions(filters), queryFn: () => api.transactions(filters) });
+export const useTicker = () => useQuery({ queryKey: keys.ticker, queryFn: api.ticker });
+export const useAccountSummaries = () =>
+  useQuery({ queryKey: keys.accountSummaries, queryFn: () => api.accountSummaries() });
 export const useAccounts = () => useQuery({ queryKey: keys.accounts, queryFn: api.accounts });
 export const useInstruments = () => useQuery({ queryKey: keys.instruments, queryFn: api.instruments });
 export const useInstrument = (instrumentId: string) =>

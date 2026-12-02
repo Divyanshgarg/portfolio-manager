@@ -1,5 +1,6 @@
 import type { AssetClass, HoldingsPreview as Preview } from "../../api/client";
 import { Badge } from "../../components/Badge";
+import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { SelectField } from "../../components/Field";
 import { formatDate } from "../../lib/dates";
@@ -13,11 +14,12 @@ const SHEET_LABELS: Record<string, string> = { equity: "Equity", mf: "Mutual fun
 function Messages({ items, tone }: { items: string[]; tone: "blocking" | "warning" }) {
   if (items.length === 0) return null;
   const style = tone === "blocking"
-    ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200"
-    : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200";
+    ? "border-loss bg-surface text-loss"
+    : "border-muted border-dashed bg-surface-alt text-fg";
   return (
     <ul role={tone === "blocking" ? "alert" : undefined} aria-label={tone === "blocking" ? "Blocking" : "Warnings"}
-      className={`space-y-1 rounded-xl border p-3 text-sm ${style}`}>
+      className={`space-y-1 rounded-[4px] border p-3 text-sm ${style}`}>
+      {tone === "warning" && <li className="text-[11px] uppercase tracking-wide text-muted">Warnings</li>}
       {items.map((m) => <li key={m}>{m}</li>)}
     </ul>
   );
@@ -39,7 +41,7 @@ export function HoldingsPreview({ preview, committing, onAssetClass, onImport }:
           Statement as on <strong>{formatDate(preview.as_of)}</strong> · Zerodha client{" "}
           <strong>{preview.client_id}</strong>
         </p>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-sm text-muted">
           {Object.entries(preview.totals).map(([sheet, total]) =>
             `${SHEET_LABELS[sheet] ?? sheet} cost ${formatINR(total)}`).join(" · ")}
         </p>
@@ -48,9 +50,9 @@ export function HoldingsPreview({ preview, committing, onAssetClass, onImport }:
       <Messages items={preview.blocking} tone="blocking" />
       <Messages items={preview.warnings} tone="warning" />
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="overflow-x-auto rounded-[4px] border border-line bg-surface">
         <table aria-label="Holdings" className="w-full text-sm">
-          <thead className="text-left text-slate-500">
+          <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
             <tr>
               <th className="px-3 py-2">Name</th><th className="pr-3">ISIN</th>
               <th className="pr-3 text-right">Quantity</th><th className="pr-3 text-right">Average price</th>
@@ -59,7 +61,7 @@ export function HoldingsPreview({ preview, committing, onAssetClass, onImport }:
           </thead>
           <tbody>
             {preview.holdings.map((h) => (
-              <tr key={`${h.sheet}-${h.row_number}`} className="border-t border-slate-100 dark:border-slate-800">
+              <tr key={`${h.sheet}-${h.row_number}`} className="border-t border-line">
                 <td className="px-3 py-2">
                   {newInstrument(h.isin)?.name ?? h.symbol}
                   {h.flags.map((f) => <span key={f} className="ml-2"><Badge tone="warning">{f}</Badge></span>)}
@@ -87,7 +89,7 @@ export function HoldingsPreview({ preview, committing, onAssetClass, onImport }:
                 <SelectField label={`Asset class for ${n.name}`} value={n.asset_class} options={CLASS_OPTIONS}
                   onChange={(e) => onAssetClass(n.isin, e.target.value as AssetClass)} />
                 {n.flags.length > 0 && (
-                  <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{n.flags.join(" · ")}</p>
+                  <p className="mt-1 text-xs text-muted">{n.flags.join(" · ")}</p>
                 )}
               </div>
             ))}
@@ -108,8 +110,7 @@ export function HoldingsPreview({ preview, committing, onAssetClass, onImport }:
       )}
 
       <div className="flex justify-end">
-        <button type="button" onClick={onImport} disabled={blocked || committing}
-          className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">Import</button>
+        <Button variant="primary" onClick={onImport} disabled={blocked || committing}>Import</Button>
       </div>
     </div>
   );

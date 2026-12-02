@@ -206,6 +206,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/market/ticker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ticker
+         * @description Each tracked index's latest close and its change from the close before.
+         *
+         *     NIFTY 50 comes first, then the rest by name. An index with no price, or
+         *     only one, is listed with nulls where the figures are unknown.
+         */
+        get: operations["ticker_market_ticker_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portfolio/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Portfolio Accounts
+         * @description Every account with its value, gain and day change on `as_of`, by default
+         *     today in India. Accounts without holdings are listed with zero values.
+         */
+        get: operations["portfolio_accounts_portfolio_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portfolio/summary": {
         parameters: {
             query?: never;
@@ -431,6 +475,35 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** AccountSummaryOut */
+        AccountSummaryOut: {
+            /** Account Id */
+            account_id: string;
+            /** Account Type */
+            account_type: string;
+            /** Cost Basis */
+            cost_basis: string;
+            /** Day Change */
+            day_change: string | null;
+            /** Day Change Pct */
+            day_change_pct: string | null;
+            /** Holdings */
+            holdings: number;
+            /** Institution */
+            institution: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Market Value */
+            market_value: string;
+            /** Name */
+            name: string;
+            /** Unpriced */
+            unpriced: number;
+            /** Unrealized Gain */
+            unrealized_gain: string;
+            /** Unrealized Gain Pct */
+            unrealized_gain_pct: string | null;
+        };
         /**
          * AccountType
          * @enum {string}
@@ -488,14 +561,22 @@ export interface components {
             account_name: string;
             /** Asset Class */
             asset_class: string;
+            /** Avg Cost */
+            avg_cost: string | null;
             /** Cost Basis */
             cost_basis: string;
+            /** Day Change */
+            day_change: string | null;
+            /** Day Change Pct */
+            day_change_pct: string | null;
             /** Instrument Id */
             instrument_id: string;
             /** Instrument Name */
             instrument_name: string;
             /** Market Value */
             market_value: string | null;
+            /** Prev Close */
+            prev_close: string | null;
             /** Price */
             price: string | null;
             /** Price Adjusted */
@@ -697,6 +778,10 @@ export interface components {
             by_asset_class: components["schemas"]["ClassWeightOut"][];
             /** Cost Basis */
             cost_basis: string;
+            /** Day Change */
+            day_change: string | null;
+            /** Day Change Pct */
+            day_change_pct: string | null;
             /** Latest Price Date */
             latest_price_date: string | null;
             /** Market Value */
@@ -772,6 +857,23 @@ export interface components {
             sheet: string;
             /** Symbol */
             symbol: string;
+        };
+        /** TickerOut */
+        TickerOut: {
+            /** Change */
+            change: string | null;
+            /** Change Pct */
+            change_pct: string | null;
+            /** Close */
+            close: string | null;
+            /** Instrument Id */
+            instrument_id: string;
+            /** Name */
+            name: string;
+            /** Prev Close */
+            prev_close: string | null;
+            /** Price Date */
+            price_date: string | null;
         };
         /** TransactionCreate */
         TransactionCreate: {
@@ -1260,6 +1362,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LotOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ticker_market_ticker_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TickerOut"][];
+                };
+            };
+        };
+    };
+    portfolio_accounts_portfolio_accounts_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummaryOut"][];
                 };
             };
             /** @description Validation Error */

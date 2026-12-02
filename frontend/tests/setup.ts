@@ -12,6 +12,13 @@ class ResizeObserverStub {
 }
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
 
+// jsdom has no matchMedia; the theme toggle in the shell reads it. Always "no match".
+if (typeof window !== "undefined") window.matchMedia ??= ((query: string) => ({
+  matches: false, media: query, onchange: null,
+  addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  dispatchEvent: () => false,
+})) as unknown as typeof window.matchMedia;
+
 // jsdom does no layout, so ResponsiveContainer measures 0x0 and Recharts warns on every
 // render. Give it a fixed size; other console output is left alone.
 vi.mock("recharts", async (importOriginal) => {

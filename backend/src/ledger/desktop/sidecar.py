@@ -48,7 +48,7 @@ from ledger.desktop.instance import (
     recover_postmaster,
 )
 from ledger.desktop.paths import AppPaths, app_paths, resource_dir
-from ledger.desktop.ports import free_loopback_port
+from ledger.desktop.ports import free_loopback_port, preferred_loopback_port
 from ledger.desktop.postgres import PostgresCluster, PostgresError
 from ledger.desktop.settings import database_url, load_or_create_settings
 
@@ -270,6 +270,10 @@ def _start_launch_refresh() -> None:
         log.exception("could not start the launch price refresh; continuing without it")
 
 
+# The same port every launch keeps the UI's origin, and so its saved settings, stable.
+UI_PORT = 47831
+
+
 def _start_server(app):
     import uvicorn
 
@@ -278,7 +282,7 @@ def _start_server(app):
         def capture_signals(self):
             return nullcontext()
 
-    port = free_loopback_port()
+    port = preferred_loopback_port(UI_PORT)
     config = uvicorn.Config(
         app,
         host="127.0.0.1",

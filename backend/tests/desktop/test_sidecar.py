@@ -43,6 +43,11 @@ class Sidecar:
         env = dict(os.environ)
         env.pop("DATABASE_URL", None)
         env["LEDGER_HOME"] = str(home)
+        # A new database already tracks NIFTY 50, so a launch fetch asks NSE.
+        # Point every outbound request at a dead port: nothing leaves the machine.
+        env.update(HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
+                   ALL_PROXY="http://127.0.0.1:9", NO_PROXY="127.0.0.1,localhost",
+                   LEDGER_TEST_NO_BACKOFF="tests-only-unsafe")  # no retry backoff or pacing: fail fast
         home.parent.mkdir(parents=True, exist_ok=True)
         self.stderr = open(home.parent / f"{home.name}-stderr-{time.monotonic_ns()}.txt", "w")
         self.proc = subprocess.Popen(
@@ -131,8 +136,9 @@ def test_first_launch_prints_ready_and_serves(home):
 
 
 def test_launch_with_no_prices_runs_the_refresh_and_reports_it(home):
-    """A new database has no prices, so the launch fetch runs. With no instruments it
-    asks no source, so nothing leaves the machine; its empty report still arrives."""
+    """A new database has no prices, so the launch fetch runs. Its only instrument is
+    NIFTY 50, whose source is unreachable here (see Sidecar), so it writes nothing and
+    reports the failed days; the report still arrives."""
     s = home.launch()
     port = s.ready_port()
     status_url = f"http://127.0.0.1:{port}/api/prices/refresh-status"
@@ -144,7 +150,7 @@ def test_launch_with_no_prices_runs_the_refresh_and_reports_it(home):
         time.sleep(0.1)
     assert body["running"] is False
     assert body["last_report"]["prices_written"] == 0
-    assert body["last_report"]["failures"] == []
+    assert body["last_report"]["failures"]
     assert s.stop() == 0
     assert "launch price refresh done" in (home / "logs" / "api.log").read_text()
 

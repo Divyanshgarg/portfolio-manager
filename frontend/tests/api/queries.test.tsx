@@ -2,7 +2,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { useCommitHoldings, useCreateTransaction, useFetchPrices, useReverseTransaction, useSummary } from "../../src/api/queries";
+import { invalidateLedger, useAccountSummaries, useCommitHoldings, useTicker, useCreateTransaction, useFetchPrices, useReverseTransaction, useSummary } from "../../src/api/queries";
 import { http, HttpResponse } from "msw";
 import { API } from "../msw/handlers";
 import { server } from "../msw/server";
@@ -16,6 +16,22 @@ function wrapperFor(qc = testQueryClient()) {
 }
 
 describe("queries", () => {
+  it("refetches the ticker and account summaries when the ledger is invalidated", async () => {
+    const { qc, wrapper } = wrapperFor();
+    let tickerCalls = 0;
+    let accountCalls = 0;
+    server.use(
+      http.get(`${API}/market/ticker`, () => { tickerCalls++; return HttpResponse.json([]); }),
+      http.get(`${API}/portfolio/accounts`, () => { accountCalls++; return HttpResponse.json([]); }),
+    );
+    const { result } = renderHook(() => [useTicker(), useAccountSummaries()], { wrapper });
+    await waitFor(() => expect(result.current.every((q) => q.isSuccess)).toBe(true));
+
+    await invalidateLedger(qc);
+
+    await waitFor(() => { expect(tickerCalls).toBe(2); expect(accountCalls).toBe(2); });
+  });
+
   it("loads the summary", async () => {
     const { wrapper } = wrapperFor();
     const { result } = renderHook(() => useSummary(), { wrapper });

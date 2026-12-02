@@ -2,14 +2,14 @@ import type { ReactNode } from "react";
 import { ApiError } from "../api/client";
 
 export function Skeleton({ className = "h-24" }: { className?: string }) {
-  return <div aria-hidden="true" className={`animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800 ${className}`} />;
+  return <div aria-hidden="true" className={`animate-pulse rounded-[4px] bg-surface-alt ${className}`} />;
 }
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
-      <p className="font-medium">{title}</p>
-      {children && <div className="mt-2 text-sm text-slate-500">{children}</div>}
+    <div className="rounded-[4px] border border-dashed border-line p-8 text-center">
+      <p className="font-medium text-strong">{title}</p>
+      {children && <div className="mt-2 text-sm text-muted">{children}</div>}
     </div>
   );
 }
@@ -22,10 +22,10 @@ export function errorMessage(error: unknown): string {
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
-    <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200">
+    <div role="alert" className="rounded-[4px] border border-loss/50 bg-surface p-4 text-loss">
       <p className="whitespace-pre-line">{errorMessage(error)}</p>
       {onRetry && (
-        <button type="button" onClick={onRetry} className="mt-2 text-sm font-medium underline">Retry</button>
+        <button type="button" onClick={onRetry} className="mt-2 text-sm font-medium text-accent underline">Retry</button>
       )}
     </div>
   );

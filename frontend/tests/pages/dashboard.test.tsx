@@ -24,7 +24,41 @@ describe("Dashboard", () => {
     expect(await screen.findByTestId("net-worth")).toHaveTextContent("₹6,17,791.59");
     expect(screen.getByTestId("invested")).toHaveTextContent("₹4,60,172.58");
     expect(screen.getByTestId("unrealized-gain")).toHaveTextContent("+₹1,57,619.01");
-    expect(screen.getByText("+34.25%")).toBeInTheDocument();
+    expect(screen.getByTestId("unrealized-gain")).toHaveTextContent("+34.25%");
+  });
+
+  it("dashboard shows Day's change from the summary", async () => {
+    server.use(http.get(`${API}/portfolio/summary`, () =>
+      HttpResponse.json({ ...f.summary, day_change: "-1234.50", day_change_pct: "-0.20" })));
+    renderRoute("/");
+
+    const day = await screen.findByTestId("day-change");
+    expect(day).toHaveTextContent("-₹1,234.50");
+    expect(day).toHaveTextContent("-0.20%");
+    expect(within(day).getByText(/1,234\.50/)).toHaveClass("text-loss");
+    expect(screen.getByText("Day's change")).toHaveAttribute("title", "Since each holding's previous close");
+    expect(screen.getByText("Current value")).toBeInTheDocument();
+    expect(screen.getByText("Total P&L")).toBeInTheDocument();
+  });
+
+  it("shows a dash when day change is null", async () => {
+    renderRoute("/");
+
+    expect(await screen.findByTestId("day-change")).toHaveTextContent("—");
+  });
+
+  it("dashboard lists accounts with holdings and links them", async () => {
+    server.use(http.get(`${API}/portfolio/accounts`, () => HttpResponse.json([
+      ...f.accountSummaries,
+      { ...f.accountSummaries[0], account_id: "EMPTY", name: "Empty Acct", holdings: 0, market_value: "0.00" },
+    ])));
+    renderRoute("/");
+
+    const list = await screen.findByRole("list", { name: "Accounts" });
+    expect(within(list).getByRole("link", { name: /Zerodha/ })).toHaveAttribute("href", "/accounts/ZERODHA");
+    expect(within(list).getByRole("link", { name: /Kuvera/ })).toHaveAttribute("href", "/accounts/KUVERA");
+    expect(within(list).getByText("₹4,83,090.00")).toBeInTheDocument();
+    expect(within(list).queryByText(/Empty Acct/)).not.toBeInTheDocument();
   });
 
   it("shows price freshness and its warnings", async () => {
@@ -259,10 +293,10 @@ describe("Dashboard", () => {
     expect(screen.getByTestId("net-worth")).not.toHaveTextContent("₹");
     expect(screen.getByTestId("unrealized-gain")).toHaveTextContent("—");
     expect(screen.getByTestId("unrealized-gain")).not.toHaveTextContent("₹");
-    expect(screen.getByTestId("unrealized-gain").closest("section")).toHaveTextContent(/^Unrealized gain—$/);
+    expect(screen.getByTestId("unrealized-gain").closest("section")).toHaveTextContent(/^Total P&L—$/);
     expect(screen.getByTestId("invested")).toHaveTextContent("₹4,60,172.58");
     expect(document.body).not.toHaveTextContent("₹0.00");
-    expect(document.body).not.toHaveTextContent("%");
+    expect(screen.getByRole("main")).not.toHaveTextContent("%");
     const allocation = screen.getByRole("heading", { name: "Allocation" }).closest("section");
     expect(allocation).toHaveTextContent("No prices yet");
     expect(screen.queryByText("No holdings yet")).not.toBeInTheDocument();

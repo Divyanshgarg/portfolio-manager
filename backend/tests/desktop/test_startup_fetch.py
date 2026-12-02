@@ -4,7 +4,7 @@ These run in-process against the test database: SessionLocal is bound to it
 here, and `refresh_prices` is replaced, so no request leaves the process.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import httpx
@@ -12,7 +12,9 @@ import pytest
 
 from ledger.desktop import startup_fetch
 from ledger.desktop.startup_fetch import start_startup_fetch
-from ledger.repositories.prices import PriceRepository
+from ledger.domain.enums import FetchOutcome
+from ledger.models import PriceFetchLog
+from ledger.repositories.prices import FetchLogRepository, PriceRepository
 from ledger.services import price_refresh
 from ledger.services.price_refresh import REFRESH_STATE
 from ledger.services.pricing import FetchReport
@@ -115,3 +117,39 @@ def test_a_failure_before_the_thread_starts_is_not_raised(monkeypatch, session, 
     assert start_startup_fetch(date(2026, 12, 2)) is None
     assert REFRESH_STATE.running is False
     assert "database is down" in REFRESH_STATE.last_report.failures[0]
+
+
+@pytest.fixture
+def last_checked(seeded):
+    """Record a price fetch checked at the given moment."""
+    def record(at: datetime) -> None:
+        FetchLogRepository(seeded).record("nse-udiff", date(2026, 12, 1), FetchOutcome.OK)
+        seeded.query(PriceFetchLog).update({PriceFetchLog.checked_at: at})
+        seeded.commit()
+    return record
+
+
+NOW = datetime(2026, 12, 2, 4, 30, tzinfo=UTC)   # 10:00 in India
+
+
+def test_a_refresh_in_the_last_three_hours_is_not_repeated(monkeypatch, latest_price, last_checked):
+    """Today's closes come out in the evening; relaunching until then must not refetch the week."""
+    latest_price(date(2026, 12, 1))
+    last_checked(NOW - timedelta(hours=2, minutes=59))
+    monkeypatch.setattr(price_refresh, "refresh_prices",
+                        lambda *a, **k: pytest.fail("launch refresh should have been skipped"))
+
+    assert start_startup_fetch(date(2026, 12, 2), now=NOW) is None
+    assert REFRESH_STATE.running is False
+
+
+def test_an_older_refresh_does_not_stop_the_launch_refresh(monkeypatch, latest_price, last_checked):
+    latest_price(date(2026, 12, 1))
+    last_checked(NOW - timedelta(hours=3, minutes=1))
+    called = []
+    monkeypatch.setattr(price_refresh, "refresh_prices",
+                        lambda *a, **k: called.append(1) or FetchReport())
+
+    start_startup_fetch(date(2026, 12, 2), now=NOW).join(5)
+
+    assert called == [1]

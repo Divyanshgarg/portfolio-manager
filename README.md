@@ -296,18 +296,35 @@ string from the API to the screen and is never converted to a floating-point
 number in the browser; the one exception is the chart code, which converts to
 plot and nothing else.
 
-**Dashboard** — net worth, amount invested and unrealized gain, how fresh the
-prices are, a portfolio-value chart over a choosable range, and the allocation
-by asset class. *Refresh prices* fetches the latest prices and rebuilds the
-series.
+**Navigation** — a fixed top bar carries the *Ledger* wordmark (back to the
+Dashboard), the page tabs (Dashboard, Holdings, Accounts, Transactions, Import,
+Setup), the NIFTY 50 ticker (from 1024px up) and the theme toggle. Below 768px
+the tabs move to a bottom bar, and the theme toggle lives under *More*. A
+holdings panel (last close and day change per holding; click one to open it)
+sits at the left of every page from 1100px up; between 768px and 1100px a
+*Holdings* button in the top bar opens it as a drawer. From 768px up, ⌘K
+searches instruments and accounts; index instruments are listed under
+"Indices".
+
+**Dashboard** — net worth, amount invested, unrealized gain and the **Day's
+change**, how fresh the prices are, a portfolio-value chart over a choosable
+range, the allocation by asset class and a list of the accounts that hold
+something, with their value and day change. *Refresh prices* fetches the latest prices and rebuilds
+the series.
 
 **Holdings** — every open position grouped by asset class, sortable, with
-quantity, cost, value, gain, gain % and weight. Expand a row to see its open
-tax lots. A price that is stale, missing or adjusted is badged rather than
-hidden.
+quantity, cost, last close, value, gain, gain % and day change % (*Day %*),
+and a subtotal per group. Expand a row to see its open tax lots. A price that is stale,
+missing or adjusted is badged rather than hidden.
 
-**Instrument** — one instrument: its price chart with your trades marked on
-it, the position per account, its open lots and its transactions.
+**Accounts** — every account, including empty ones; inactive accounts are
+muted and listed after the active ones, which are ordered by value. Each shows its value, invested amount, gain, day change and holdings count. Open one for its own header, holdings and transactions; the
+Back button returns to the page you came from.
+
+**Instrument** — one instrument: its header with last close and day change,
+its price chart with your trades marked on it, the position per account, its
+open lots and its transactions. Index instruments show only the header and
+chart.
 
 **Transactions** — the whole ledger, newest first, filterable by account,
 instrument, type and date. Add a transaction here, or reverse one; a reversed
@@ -316,6 +333,55 @@ row stays in the list, linked to its reversal.
 **Accounts & instruments** — create accounts and instruments, including the
 fields each price source needs (the ISIN, the AMFI scheme code, the index
 name).
+
+### Day change
+
+Day change is the move since the previous close, for the units you hold:
+
+- Units you held at the previous close earn `units x (close - previous close)`.
+- Lots acquired after the previous close and on or before the latest price
+  date earn `units x (close - your cost per unit)`, so a same-day buy does not
+  claim yesterday's move (Kite's rule). Lots dated after the latest price
+  contribute nothing.
+- Units sold that day are no longer a holding and are not shown; there is no
+  realised day P&L in this version.
+- The percentage is the change over the value at the previous close of the
+  units held then, plus the cost of units bought since.
+- With fewer than two stored closes, or no close at all, the screen shows a
+  dash; so does a price that is split-adjusted.
+
+**Splits and bonuses.** Prices are stored as traded, so on the ex-date the
+previous close is first scaled to the new share count (a 1:2 split halves it; a
+1:1 bonus halves it) and bonus units count as held at the previous close.
+Without this a split would show a false 50% loss.
+
+**"Day's change", not "Today".** Each holding uses its own last two closes: a
+share may be priced today and a mutual fund only up to yesterday. The portfolio
+total adds those up, so it is labelled *Day's change* (hover for "since each
+holding's previous close"), and a stale price keeps its stale marker.
+
+### NIFTY ticker and theme
+
+The top bar shows NIFTY 50 with its last close and day change. It is the
+`Nifty 50` index instrument (`exchange = "INDEX"`), created by a migration if
+missing and priced by the NSE index source; with no price yet it shows a dash
+rather than an error. Click it for the index chart. SENSEX is future work: it
+needs a BSE index source, and the ticker is built to list more than one index.
+
+To keep the ticker current the app fetches the NSE index closes (a few extra
+requests) on its first launch and on every price refresh. A first launch with
+no network therefore shows a refresh failure; the app still works from stored
+prices once it is back online and you refresh.
+
+The desktop app refreshes prices in the background when it opens and the
+newest close is older than the last weekday. Today's closes appear only in the
+evening, so to avoid re-reading the same week on every relaunch it skips that
+launch refresh if any price fetch (a launch or the Refresh prices button) ran
+in the last 3 hours. Refresh prices always fetches.
+
+The theme toggle in the top bar cycles light, dark and system, and the choice
+is remembered per browser. The dark class is set before the app loads, so there
+is no flash of the wrong theme.
 
 ### Import your Zerodha holdings
 

@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import type { Transaction } from "../../api/client";
 import { useReverseTransaction } from "../../api/queries";
+import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { TextField } from "../../components/Field";
 import { errorMessage } from "../../components/States";
@@ -22,20 +23,16 @@ function ReverseForm({ txn, instrumentName, onClose }:
 
   return (
     <form noValidate onSubmit={submit} className="space-y-3">
-      <p className="text-sm text-slate-500 dark:text-slate-400">
+      <p className="text-sm text-muted">
         {formatDate(txn.trade_date)} · {txnTypeLabel(txn.txn_type)} · {instrumentName}
       </p>
       <TextField label="Reason" value={reason} error={error} onChange={(e) => setReason(e.target.value)} />
       {reverse.isError && (
-        <p role="alert" className="whitespace-pre-line text-sm text-rose-700 dark:text-rose-400">{errorMessage(reverse.error)}</p>
+        <p role="alert" className="whitespace-pre-line text-sm text-loss">{errorMessage(reverse.error)}</p>
       )}
       <div className="flex justify-end gap-2 pt-1">
-        <button type="button" onClick={onClose}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
-        <button type="submit" disabled={reverse.isPending}
-          className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
-          Confirm reversal
-        </button>
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button variant="danger" type="submit" disabled={reverse.isPending}>Confirm reversal</Button>
       </div>
     </form>
   );
